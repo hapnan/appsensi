@@ -1,0 +1,36 @@
+{
+	"name": "@appsensi/ui",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#components/*": "./src/components/*.tsx",
+		"#lib/*": "./src/lib/*.ts"
+	},
+	"exports": {
+		"./components/*": "./src/components/*.tsx",
+		"./lib/*": "./src/lib/*.ts"
+	},
+	"scripts": {
+		"typecheck": "bun --bun tsc --noEmit"
+	},
+	"dependencies": {
+		"class-variance-authority": "^0.7.1",
+		"clsx": "^2.1.1",
+		"lucide-react": "^0.577.0",
+		"radix-ui": "^1.7.0",
+		"react-day-picker": "^10.0.2",
+		"sonner": "^2.0.8",
+		"tailwind-merge": "^3.0.2"
+	},
+	"peerDependencies": {
+		"react": "^19.2.0",
+		"react-dom": "^19.2.0"
+	},
+	"devDependencies": {
+		"@types/react": "^19.2.0",
+		"@types/react-dom": "^19.2.0",
+		"react": "^19.2.0",
+		"react-dom": "^19.2.0",
+		"typescript": "^6.0.2"
+	}
+}

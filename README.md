@@ -41,6 +41,22 @@ Comprehensive project documentation, sequence diagrams, and architecture specifi
     - `GET /attendance/demo-catalog`, `GET /attendance/roster`, `POST /attendance/check-in`
     - `GET /registration/list`, `POST /registration/link-student`, `POST /registration/cleanup-incomplete`
 
+## Monorepo Structure
+
+Appsensi runs as a **Bun workspaces + Turborepo** monorepo:
+
+- **`apps/web`** (`@appsensi/web`) — Student classroom check-in & WebAuthn passkey registration app (port `3000`).
+- **`apps/dashboard`** (`@appsensi/dashboard`) — Registrar & academic operations dashboard built with the **Slate Instrument** design system (port `3001`):
+  - `/` — Overview (advisory banner, stat tiles + sparklines, hourly check-in curve, faculty compliance)
+  - `/schedule` — Term schedule grid & room terminal load
+  - `/analytics` — 12-week trend analytics, absence share, and sortable faculty breakdown
+  - `/attendance` — Attendance Log Hub (KPI ribbon, searchable/paginated course sessions)
+  - `/attendance/$sessionId` — Session Log (quorum ring, arrival histogram, WebAuthn proof inspector)
+  - `/students` & `/students/$studentId` — Student directory & detailed student profile
+- **`packages/db`** (`@appsensi/db`) — PostgreSQL Drizzle ORM schema, relations, migrations, and seed script.
+- **`packages/shared`** (`@appsensi/shared`) — Shared Zod schemas, date/room utilities, `appsensi-server` URL/REST client (`fetchAppsensiServerWithFallback`), and dashboard API contracts.
+- **`packages/ui`** (`@appsensi/ui`) — Shared Shadcn UI / Radix UI primitives and `cn()` helper.
+
 ## Environment Variables
 
 Create a `.env.local` (or `.env`) file in the project root:
@@ -95,16 +111,21 @@ Open `http://localhost:3000` in your browser:
 
 | Command | Description |
 | :--- | :--- |
-| `bun --bun run dev` | Start the Vite development server on port `3000` |
-| `bun --bun run build` | Build the application for production |
-| `bun run start` | Start the Bun production server (`server.ts`) |
-| `bun --bun run preview` | Preview the production build locally |
-| `bun run generate-routes` | Regenerate TanStack Router route tree (`tsr generate`) |
-| `bun test` | Run unit and tRPC-to-REST integration tests |
-| `bun --bun run check` | Run Biome formatting and lint checks |
-| `bun --bun run lint` | Run Biome linter |
-| `bun --bun run format` | Format source files with Biome |
-| `bun run db:push` | Push `src/db/schema.ts` directly to PostgreSQL |
+| `bun run dev` | Start both `@appsensi/web` (`:3000`) and `@appsensi/dashboard` (`:3001`) via Turborepo |
+| `bun run dev:web` | Start only the classroom check-in app (`apps/web`) |
+| `bun run dev:dashboard` | Start only the operations dashboard (`apps/dashboard`) |
+| `bun run build` | Build all apps via Turborepo |
+| `bun run build:web` | Build only `@appsensi/web` |
+| `bun run build:dashboard` | Build only `@appsensi/dashboard` |
+| `bun run start:web` | Start the `@appsensi/web` production Bun server (`:3000`) |
+| `bun run start:dashboard` | Start the `@appsensi/dashboard` production Bun server (`:3001`) |
+| `bun run generate-routes` | Regenerate TanStack Router route trees across all apps |
+| `bun run typecheck` | Run TypeScript checks across all workspaces |
+| `bun run test` | Run unit and tRPC integration tests across workspaces |
+| `bun run check` | Run Biome formatting and lint checks |
+| `bun run lint` | Run Biome linter |
+| `bun run format` | Format source files with Biome |
+| `bun run db:push` | Push `@appsensi/db` schema directly to PostgreSQL |
 | `bun run db:generate` | Generate SQL migration files with Drizzle Kit |
 | `bun run db:migrate` | Apply generated Drizzle migrations |
 | `bun run db:pull` | Introspect schema from PostgreSQL |
