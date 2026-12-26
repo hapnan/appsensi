@@ -1,3 +1,4 @@
+import type { DashboardViewRole } from "@appsensi/shared/dashboard-schemas";
 import { Button } from "@appsensi/ui/components/button";
 import {
 	Dialog,
@@ -16,11 +17,7 @@ import { cn } from "@appsensi/ui/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
-	BarChart3,
 	Bell,
-	Briefcase,
-	Building2,
-	Calculator,
 	CalendarDays,
 	ClipboardCheck,
 	ExternalLink,
@@ -31,22 +28,21 @@ import {
 	Menu,
 	RefreshCw,
 	Search,
-	UserCheck,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
 	formatRoleLabel,
-	getHomeRouteForUser,
 	getUserInitials,
+	ROLE_DISPLAY_LABELS,
 	useDashboardAuth,
-} from "#/components/auth/role-gate";
+} from "#/components/auth/dashboard-auth";
 import { StatusBadge } from "#/components/dashboard/status-badge";
 import { CommandPalette } from "#/components/layout/command-palette";
 import { env } from "#/env";
 import { useTRPC } from "#/integrations/trpc/react";
 
-const TELEMETRY_NAV_ITEMS = [
+const NAV_ITEMS = [
 	{
 		label: "Overview",
 		to: "/" as const,
@@ -66,48 +62,11 @@ const TELEMETRY_NAV_ITEMS = [
 		matchPrefix: "/schedule",
 	},
 	{
-		label: "Analytics",
-		to: "/analytics" as const,
-		icon: BarChart3,
-		matchPrefix: "/analytics",
-	},
-	{
 		label: "Students",
 		to: "/students" as const,
 		icon: GraduationCap,
 		matchPrefix: "/students",
 	},
-];
-
-const ROLE_NAV_ITEMS = [
-	{
-		label: "Finance",
-		to: "/finance" as const,
-		icon: Calculator,
-	},
-	{
-		label: "Academic Affairs",
-		to: "/academic" as const,
-		icon: Building2,
-	},
-	{
-		label: "Student Affairs",
-		to: "/student-affairs" as const,
-		icon: Briefcase,
-	},
-	{
-		label: "Lecturer",
-		to: "/lecturer" as const,
-		icon: UserCheck,
-	},
-];
-
-const ROLE_ROUTE_PREFIXES = [
-	"/finance",
-	"/academic",
-	"/student-affairs",
-	"/lecturer",
-	"/login",
 ];
 
 function isRouteActive(
@@ -130,7 +89,6 @@ function SidebarContent({
 }) {
 	const kioskUrl = env.VITE_WEB_APP_URL ?? "http://localhost:3000";
 	const { user, signOut } = useDashboardAuth();
-	const userHome = user ? getHomeRouteForUser(user) : null;
 
 	return (
 		<div className="flex h-full flex-col justify-between bg-background">
@@ -166,14 +124,11 @@ function SidebarContent({
 				</div>
 
 				<div className="px-3.5 pb-1 font-medium font-mono text-[10px] text-outline uppercase tracking-wider">
-					Telemetry
+					Navigate
 				</div>
 
-				<nav
-					aria-label="Primary telemetry"
-					className="flex flex-col gap-0.5 px-2"
-				>
-					{TELEMETRY_NAV_ITEMS.map((item) => {
+				<nav aria-label="Primary" className="flex flex-col gap-0.5 px-2">
+					{NAV_ITEMS.map((item) => {
 						const active = isRouteActive(pathname, item.to, item.matchPrefix);
 						const Icon = item.icon;
 						return (
@@ -191,46 +146,6 @@ function SidebarContent({
 							>
 								<Icon aria-hidden="true" className="size-4 shrink-0" />
 								<span className="truncate">{item.label}</span>
-							</Link>
-						);
-					})}
-				</nav>
-
-				<div className="mt-4 px-3.5 pb-1 font-medium font-mono text-[10px] text-outline uppercase tracking-wider">
-					Role Workspaces
-				</div>
-
-				<nav
-					aria-label="Role workspaces"
-					className="flex flex-col gap-0.5 px-2"
-				>
-					{ROLE_NAV_ITEMS.map((item) => {
-						const active = isRouteActive(pathname, item.to, item.to);
-						const isMine = userHome === item.to;
-						const Icon = item.icon;
-						return (
-							<Link
-								key={item.to}
-								to={item.to}
-								onClick={onNavigate}
-								aria-current={active ? "page" : undefined}
-								className={cn(
-									"flex items-center justify-between gap-2 rounded px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-									active
-										? "border-primary border-l-2 bg-primary-soft font-medium text-primary"
-										: "border-transparent border-l-2 text-muted-foreground hover:bg-muted hover:text-foreground",
-								)}
-							>
-								<span className="flex min-w-0 items-center gap-2.5">
-									<Icon aria-hidden="true" className="size-4 shrink-0" />
-									<span className="truncate">{item.label}</span>
-								</span>
-								{isMine && (
-									<span
-										title="Your assigned workspace"
-										className="size-1.5 shrink-0 rounded-full bg-success"
-									/>
-								)}
 							</Link>
 						);
 					})}
@@ -299,7 +214,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 	});
 	const trpc = useTRPC();
 	const queryClient = useQueryClient();
-	const { user } = useDashboardAuth();
+	const { user, previewRole, setPreviewRole } = useDashboardAuth();
 	const [commandOpen, setCommandOpen] = useState(false);
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
 	const [syncing, setSyncing] = useState(false);
@@ -333,9 +248,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 		}
 	};
 
-	const onRoleRoute = ROLE_ROUTE_PREFIXES.some(
-		(prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-	);
 	const serverOnline = pingQuery.data?.ok === true;
 
 	const dataMode = queryClient
@@ -348,19 +260,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 		? "live"
 		: "fallback";
 
-	const badgeTone = onRoleRoute
-		? serverOnline
-			? "active"
-			: "danger"
-		: dataMode === "live"
-			? "active"
-			: "warning";
-
-	const badgeLabel = onRoleRoute
-		? serverOnline
-			? "LIVE API"
-			: "SERVER OFFLINE"
-		: dataMode === "live"
+	const badgeTone = dataMode === "live" ? "active" : "warning";
+	const badgeLabel =
+		dataMode === "live"
 			? "LIVE TELEMETRY"
 			: serverOnline
 				? "FALLBACK · API ONLINE"
@@ -427,35 +329,37 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 						</div>
 
 						<div className="flex items-center gap-2">
-							<nav
-								aria-label="Secondary"
-								className="hidden items-center gap-4 pr-2 text-xs xl:flex"
-							>
-								<Link
-									to="/finance"
-									className="text-muted-foreground transition-colors hover:text-foreground"
-								>
-									Finance
-								</Link>
-								<Link
-									to="/academic"
-									className="text-muted-foreground transition-colors hover:text-foreground"
-								>
-									Academic
-								</Link>
-								<Link
-									to="/student-affairs"
-									className="text-muted-foreground transition-colors hover:text-foreground"
-								>
-									Student Affairs
-								</Link>
-								<Link
-									to="/lecturer"
-									className="text-muted-foreground transition-colors hover:text-foreground"
-								>
-									Lecturer
-								</Link>
-							</nav>
+							{user ? (
+								<StatusBadge
+									tone="neutral"
+									showDot={false}
+									label={`${formatRoleLabel(user)}${user.facultyCode ? ` · ${user.facultyCode}` : ""}`}
+								/>
+							) : (
+								<div className="flex items-center gap-1.5">
+									<span className="hidden font-mono text-[10px] text-outline uppercase sm:inline">
+										Preview Role:
+									</span>
+									<select
+										aria-label="Preview dashboard role"
+										value={previewRole}
+										onChange={(e) =>
+											setPreviewRole(e.target.value as DashboardViewRole)
+										}
+										className="h-7 rounded border border-input bg-background px-2 font-medium text-foreground text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+									>
+										{(
+											Object.entries(ROLE_DISPLAY_LABELS) as Array<
+												[DashboardViewRole, string]
+											>
+										).map(([value, label]) => (
+											<option key={value} value={value}>
+												{label}
+											</option>
+										))}
+									</select>
+								</div>
+							)}
 
 							<Popover>
 								<PopoverTrigger asChild>
@@ -528,13 +432,12 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 							<Separator orientation="vertical" className="h-4" />
 
 							{user ? (
-								<Link
-									to={getHomeRouteForUser(user)}
+								<span
 									title={`${user.displayName || user.username} (${formatRoleLabel(user)})`}
-									className="flex size-8 items-center justify-center rounded-full border bg-primary-soft font-mono font-semibold text-primary text-xs transition-colors hover:bg-primary/15"
+									className="flex size-8 items-center justify-center rounded-full border bg-primary-soft font-mono font-semibold text-primary text-xs"
 								>
 									{getUserInitials(user)}
-								</Link>
+								</span>
 							) : (
 								<Button asChild variant="outline" size="xs">
 									<Link to="/login">Sign in</Link>

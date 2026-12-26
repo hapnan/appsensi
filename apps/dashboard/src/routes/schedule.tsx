@@ -9,7 +9,7 @@ import {
 	TableRow,
 } from "@appsensi/ui/components/table";
 import { cn } from "@appsensi/ui/lib/utils";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
 	AlertTriangle,
@@ -20,23 +20,26 @@ import {
 	ShieldCheck,
 } from "lucide-react";
 import { z } from "zod";
+import { useDashboardAuth } from "#/components/auth/dashboard-auth";
 import { StatusBadge } from "#/components/dashboard/status-badge";
 import { useTRPC } from "#/integrations/trpc/react";
 import { downloadCsv } from "#/lib/csv";
 
-const scheduleFilterSchema = z.enum(["all", "labs", "gedung-h", "flagged"]);
+const scheduleFilterSchema = z.enum(["all", "labs", "flagged"]);
 const scheduleSearchSchema = z.object({
 	filter: scheduleFilterSchema.optional().catch(undefined),
+	scope: z.string().optional().catch(undefined),
 	day: z.string().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/schedule")({
 	validateSearch: scheduleSearchSchema,
-	loaderDeps: ({ search: { filter, day } }) => ({ filter, day }),
+	loaderDeps: ({ search: { filter, scope, day } }) => ({ filter, scope, day }),
 	loader: async ({ context, deps }) => {
 		await context.queryClient.ensureQueryData(
 			context.trpc.dashboard.schedule.queryOptions({
 				filter: deps.filter,
+				scopeFilter: deps.scope,
 				day: deps.day,
 			}),
 		);
@@ -51,9 +54,8 @@ const FILTER_OPTIONS: Array<{
 	label: string;
 	value: z.output<typeof scheduleFilterSchema>;
 }> = [
-	{ label: "All Lectures", value: "all" },
+	{ label: "All Sessions", value: "all" },
 	{ label: "Labs", value: "labs" },
-	{ label: "Gedung H (FCS)", value: "gedung-h" },
 	{ label: "Flagged Variance", value: "flagged" },
 ];
 
@@ -70,25 +72,46 @@ function startHourBucket(startTime: string): string {
 }
 
 function SchedulePage() {
-	const { filter = "all", day = "Wednesday" } = Route.useSearch();
+	const { filter = "all", scope, day = "Wednesday" } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const trpc = useTRPC();
+	const { effectiveRole, isAuthenticated } = useDashboardAuth();
 
-	const { data: result } = useSuspenseQuery(
-		trpc.dashboard.schedule.queryOptions({ filter, day }),
-	);
-	const schedule = result.data;
+	const previewRole =
+		isAuthenticated || effectiveRole === "academic" ? undefined : effectiveRole;
 
-	const updateSearch = (nextFilter: typeof filter, nextDay: string) => {
+	const queryResult = useQuery({
+		...trpc.dashboard.schedule.queryOptions({
+			filter,
+			scopeFilter: scope,
+			day,
+			previewRole,
+		}),
+		placeholderData: keepPreviousData,
+	});
+	const schedule = queryResult.data?.data;
+
+	const updateSearch = (
+		nextFilter: typeof filter,
+		nextDay: string,
+		nextScope: string | undefined = scope,
+	) => {
 		void navigate({
 			to: "/schedule",
 			search: {
 				filter: nextFilter === "all" ? undefined : nextFilter,
+				scope: nextScope,
 				day: nextDay === "Wednesday" ? undefined : nextDay,
 			},
 			replace: true,
 		});
 	};
+
+	if (!schedule) {
+		return (
+			<div className="p-6 text-muted-foreground text-xs">Loading schedule…</div>
+		);
+	}
 
 	const handleExport = () => {
 		downloadCsv(
@@ -97,6 +120,7 @@ function SchedulePage() {
 				"Course Code",
 				"Course Name",
 				"Section",
+				"Department",
 				"Instructor",
 				"Room",
 				"Day",
@@ -110,6 +134,7 @@ function SchedulePage() {
 				s.courseCode,
 				s.courseName,
 				s.section,
+				s.department ?? "",
 				s.instructor,
 				s.roomCode,
 				s.dayOfWeek,
@@ -140,6 +165,11 @@ function SchedulePage() {
 						pulse
 						label={`${schedule.enrolledActive.toLocaleString("en-US")} ENROLLED ACTIVE`}
 					/>
+					<StatusBadge
+						tone="neutral"
+						showDot={false}
+						label={schedule.scopeLabel}
+					/>
 				</div>
 
 				<div className="flex items-center gap-2 font-mono text-[11px] text-outline">
@@ -166,7 +196,7 @@ function SchedulePage() {
 							{schedule.windowTitle}
 						</h2>
 						<p className="flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">
-							<span>Campus target:</span>
+							<span>Target:</span>
 							<span className="font-medium font-mono text-foreground">
 								{schedule.targetRate.toFixed(1)}%
 							</span>
@@ -203,39 +233,83 @@ function SchedulePage() {
 				</section>
 
 				{/* Filter Chips */}
-				<fieldset
-					aria-label="Filter scheduled sessions"
-					className="m-0 flex flex-wrap items-center gap-2 border-0 p-0"
-				>
-					{FILTER_OPTIONS.map((opt) => {
-						const active = filter === opt.value;
-						return (
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<fieldset
+						aria-label="Filter scheduled sessions"
+						className="m-0 flex flex-wrap items-center gap-2 border-0 p-0"
+					>
+						{FILTER_OPTIONS.map((opt) => {
+							const active = filter === opt.value;
+							return (
+								<button
+									key={opt.value}
+									type="button"
+									aria-pressed={active}
+									onClick={() => updateSearch(opt.value, day)}
+									className={cn(
+										"inline-flex h-8 items-center gap-1.5 rounded border px-3 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+										active
+											? "border-primary bg-primary text-primary-foreground"
+											: opt.value === "flagged"
+												? "border-border bg-card text-tertiary hover:bg-muted"
+												: "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+									)}
+								>
+									{opt.value === "flagged" && (
+										<AlertTriangle aria-hidden="true" className="size-3.5" />
+									)}
+									{opt.label}
+								</button>
+							);
+						})}
+					</fieldset>
+
+					{schedule.scopeFilterOptions.length > 0 && (
+						<fieldset
+							aria-label={`Filter schedule by ${schedule.filterLabel.toLowerCase()}`}
+							className="m-0 flex flex-wrap items-center gap-1.5 border-0 p-0"
+						>
+							<span className="mr-1 font-mono text-[10px] text-outline uppercase tracking-wider">
+								{schedule.filterLabel}:
+							</span>
 							<button
-								key={opt.value}
 								type="button"
-								aria-pressed={active}
-								onClick={() => updateSearch(opt.value, day)}
+								aria-pressed={!scope}
+								onClick={() => updateSearch(filter, day, undefined)}
 								className={cn(
-									"inline-flex h-8 items-center gap-1.5 rounded border px-3 font-medium text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-									active
-										? "border-primary bg-primary text-primary-foreground"
-										: opt.value === "flagged"
-											? "border-border bg-card text-tertiary hover:bg-muted"
-											: "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+									"h-7 rounded border px-2.5 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+									!scope
+										? "border-primary bg-primary-soft text-primary"
+										: "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
 								)}
 							>
-								{opt.value === "flagged" && (
-									<AlertTriangle aria-hidden="true" className="size-3.5" />
-								)}
-								{opt.label}
+								All
 							</button>
-						);
-					})}
-				</fieldset>
+							{schedule.scopeFilterOptions.map((opt) => {
+								const active = scope?.toLowerCase() === opt.value.toLowerCase();
+								return (
+									<button
+										key={opt.value}
+										type="button"
+										aria-pressed={active}
+										onClick={() => updateSearch(filter, day, opt.value)}
+										className={cn(
+											"h-7 rounded border px-2.5 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+											active
+												? "border-primary bg-primary-soft text-primary"
+												: "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+										)}
+									>
+										{opt.label}
+									</button>
+								);
+							})}
+						</fieldset>
+					)}
+				</div>
 
 				{/* Calendar Viewport */}
 				<section className="flex flex-col overflow-hidden rounded-lg border bg-card xl:flex-row">
-					{/* Left Range Select & Room Load */}
 					<div className="flex w-full shrink-0 flex-col justify-between gap-4 border-b bg-muted/60 p-4 xl:w-56 xl:border-r xl:border-b-0">
 						<div className="flex flex-col gap-3">
 							<span className="font-medium font-mono text-[10px] text-outline uppercase tracking-wider">
@@ -249,7 +323,7 @@ function SchedulePage() {
 										aria-pressed={d.isSelected}
 										onClick={() => updateSearch(filter, d.dayName)}
 										className={cn(
-											"flex items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+											"flex items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 											d.isSelected
 												? "bg-primary-soft font-medium text-primary"
 												: "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -263,40 +337,41 @@ function SchedulePage() {
 								))}
 							</div>
 
-							<div className="hidden flex-col gap-2 pt-2 xl:flex">
-								<span className="font-medium font-mono text-[10px] text-outline uppercase tracking-wider">
-									Room Terminal Load
-								</span>
-								{schedule.roomLoads.map((load) => (
-									<div key={load.roomCode} className="flex flex-col gap-1">
-										<div className="flex items-center justify-between font-mono text-[11px]">
-											<span className="text-muted-foreground">
-												Room {load.roomCode}
-											</span>
-											<span className="font-medium text-foreground">
-												{load.loadPercent.toFixed(1)}%
-											</span>
+							{schedule.roomLoads.length > 0 && (
+								<div className="hidden flex-col gap-2 pt-2 xl:flex">
+									<span className="font-medium font-mono text-[10px] text-outline uppercase tracking-wider">
+										Room Terminal Load
+									</span>
+									{schedule.roomLoads.map((load) => (
+										<div key={load.roomCode} className="flex flex-col gap-1">
+											<div className="flex items-center justify-between font-mono text-[11px]">
+												<span className="text-muted-foreground">
+													Room {load.roomCode}
+												</span>
+												<span className="font-medium text-foreground">
+													{load.loadPercent.toFixed(1)}%
+												</span>
+											</div>
+											<div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-highest">
+												<div
+													className={cn(
+														"h-full rounded-full",
+														load.tone === "success"
+															? "bg-success"
+															: load.tone === "warning"
+																? "bg-warning"
+																: "bg-primary-container",
+													)}
+													style={{ width: `${load.loadPercent}%` }}
+												/>
+											</div>
 										</div>
-										<div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-highest">
-											<div
-												className={cn(
-													"h-full rounded-full",
-													load.tone === "success"
-														? "bg-success"
-														: load.tone === "warning"
-															? "bg-warning"
-															: "bg-primary-container",
-												)}
-												style={{ width: `${load.loadPercent}%` }}
-											/>
-										</div>
-									</div>
-								))}
-							</div>
+									))}
+								</div>
+							)}
 						</div>
 					</div>
 
-					{/* Right Week Grid */}
 					<div className="min-w-0 flex-1 overflow-x-auto">
 						<div className="flex min-w-[740px] items-center justify-between border-b bg-muted px-4 py-2">
 							<div className="flex items-center gap-2">
@@ -394,7 +469,7 @@ function SchedulePage() {
 														to="/attendance/$sessionId"
 														params={{ sessionId: session.sessionId }}
 														className={cn(
-															"flex flex-col gap-0.5 rounded border p-1.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+															"flex flex-col gap-0.5 rounded border p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 															session.isFlagged
 																? "border-tertiary/30 bg-tertiary-fixed/40 text-tertiary-fixed-foreground hover:bg-tertiary-fixed/70"
 																: session.state === "active"
@@ -463,7 +538,7 @@ function SchedulePage() {
 							}}
 						>
 							<TableCaption className="visually-hidden">
-								Scheduled campus lecture and laboratory sessions
+								Scheduled lecture and laboratory sessions
 							</TableCaption>
 							<TableHeader className="bg-muted">
 								<TableRow className="hover:bg-transparent">
@@ -518,6 +593,7 @@ function SchedulePage() {
 													{session.courseCode} {session.courseName}
 												</span>
 												<span className="font-mono text-[10px] text-outline">
+													{session.department ? `${session.department} · ` : ""}
 													{session.instructor} · {session.dayOfWeek}{" "}
 													{session.startTime}–{session.endTime}
 												</span>

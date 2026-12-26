@@ -23,6 +23,25 @@ export const facultyCodeSchema = z.enum([
 ]);
 export type FacultyCode = z.output<typeof facultyCodeSchema>;
 
+export const dashboardViewRoleSchema = z.enum([
+	"academic",
+	"admin",
+	"lecturer",
+]);
+export type DashboardViewRole = z.output<typeof dashboardViewRoleSchema>;
+
+export const overviewFilterModeSchema = z.enum(["faculty", "code"]);
+export type OverviewFilterMode = z.output<typeof overviewFilterModeSchema>;
+
+export const filterLabelSchema = z.enum(["Faculty", "Code"]);
+export type FilterLabel = z.output<typeof filterLabelSchema>;
+
+export const filterOptionSchema = z.object({
+	value: z.string(),
+	label: z.string(),
+});
+export type FilterOption = z.output<typeof filterOptionSchema>;
+
 export const trendDirectionSchema = z.enum(["up", "down", "flat"]);
 export type TrendDirection = z.output<typeof trendDirectionSchema>;
 
@@ -52,39 +71,36 @@ export type HourlyAttendancePoint = z.output<
 	typeof hourlyAttendancePointSchema
 >;
 
-export const facultyComplianceItemSchema = z.object({
-	code: facultyCodeSchema,
+export const overviewBreakdownItemSchema = z.object({
+	key: z.string(),
+	code: z.string(),
 	name: z.string(),
-	buildingCode: z.string(),
-	buildingName: z.string(),
+	metaLabel: z.string(),
 	rate: z.number().min(0).max(100),
 	deltaWeek: z.number(),
 	enrolled: z.number().int().nonnegative(),
-	roomsCount: z.number().int().nonnegative(),
-	passkeyRate: z.number().min(0).max(100),
 });
-export type FacultyComplianceItem = z.output<
-	typeof facultyComplianceItemSchema
+export type OverviewBreakdownItem = z.output<
+	typeof overviewBreakdownItemSchema
 >;
 
 export const dashboardOverviewSchema = z.object({
+	role: dashboardViewRoleSchema,
+	scopeLabel: z.string(),
+	filterMode: overviewFilterModeSchema,
+	filterLabel: filterLabelSchema,
+	selectedFilter: z.string().nullable(),
+	filterOptions: z.array(filterOptionSchema),
 	termLabel: z.string(),
 	dateLabel: z.string(),
 	timezoneLabel: z.string(),
-	selectedFaculty: z.string().nullable(),
-	operationalStatus: z.string(),
-	advisory: z.object({
-		title: z.string(),
-		badge: z.string(),
-		message: z.string(),
-		actionLabel: z.string(),
-		actionHref: z.string(),
-	}),
 	stats: z.array(statTileSchema),
 	hourlyCurve: z.array(hourlyAttendancePointSchema),
 	peakDensityLabel: z.string(),
 	systemStateLabel: z.string(),
-	faculties: z.array(facultyComplianceItemSchema),
+	breakdownTitle: z.string(),
+	breakdownSubtitle: z.string(),
+	breakdownItems: z.array(overviewBreakdownItemSchema),
 	targetBenchmark: z.number(),
 });
 export type DashboardOverviewData = z.output<typeof dashboardOverviewSchema>;
@@ -113,7 +129,8 @@ export const scheduleSessionItemSchema = z.object({
 	roomCode: z.string(),
 	buildingCode: z.string(),
 	buildingName: z.string(),
-	facultyCode: facultyCodeSchema,
+	facultyCode: z.string(),
+	department: z.string().optional(),
 	category: scheduleCategorySchema,
 	dayOfWeek: z.string(),
 	startTime: z.string(),
@@ -146,6 +163,12 @@ export const scheduleDayHeaderSchema = z.object({
 });
 
 export const dashboardScheduleSchema = z.object({
+	role: dashboardViewRoleSchema,
+	scopeLabel: z.string(),
+	filterMode: overviewFilterModeSchema,
+	filterLabel: filterLabelSchema,
+	selectedScopeFilter: z.string().nullable(),
+	scopeFilterOptions: z.array(filterOptionSchema),
 	termLabel: z.string(),
 	weekLabel: z.string(),
 	monthLabel: z.string(),
@@ -169,65 +192,7 @@ export const dashboardScheduleResponseSchema = withDataSourceSchema(
 	dashboardScheduleSchema,
 );
 
-// --- Screen 3: Analytics ---
-export const weeklyTrendPointSchema = z.object({
-	week: z.string(),
-	currentRate: z.number().min(0).max(100),
-	priorRate: z.number().min(0).max(100),
-	targetRate: z.number().min(0).max(100),
-	absences: z.number().int().nonnegative(),
-});
-export type WeeklyTrendPoint = z.output<typeof weeklyTrendPointSchema>;
-
-export const absenceShareGroupSchema = z.object({
-	id: z.string(),
-	label: z.string(),
-	subtitle: z.string(),
-	percent: z.number().min(0).max(100),
-	count: z.number().int().nonnegative(),
-	tone: z.enum(["primary", "tertiary", "secondary"]),
-});
-
-export const departmentBreakdownRowSchema = z.object({
-	id: z.string(),
-	facultyCode: facultyCodeSchema,
-	department: z.string(),
-	buildingCode: z.string(),
-	buildingName: z.string(),
-	status: z.enum(["target_met", "warning", "critical"]),
-	statusLabel: z.string(),
-	enrolled: z.number().int().nonnegative(),
-	rate: z.number().min(0).max(100),
-	absences: z.number().int().nonnegative(),
-	passkeyRate: z.number().min(0).max(100),
-	chairName: z.string(),
-	chairInitials: z.string(),
-});
-export type DepartmentBreakdownRow = z.output<
-	typeof departmentBreakdownRowSchema
->;
-
-export const dashboardAnalyticsSchema = z.object({
-	termCode: z.string(),
-	termLabel: z.string(),
-	enrolledTotal: z.number().int().nonnegative(),
-	scope: z.string(),
-	belowTargetCount: z.number().int().nonnegative(),
-	criticalCount: z.number().int().nonnegative(),
-	stats: z.array(statTileSchema),
-	weeklyTrend: z.array(weeklyTrendPointSchema),
-	absenceTotal: z.number().int().nonnegative(),
-	absenceGroups: z.array(absenceShareGroupSchema),
-	departments: z.array(departmentBreakdownRowSchema),
-	syncLatencyMs: z.number().int().nonnegative(),
-	snapshotHash: z.string(),
-});
-export type DashboardAnalyticsData = z.output<typeof dashboardAnalyticsSchema>;
-export const dashboardAnalyticsResponseSchema = withDataSourceSchema(
-	dashboardAnalyticsSchema,
-);
-
-// --- Screen 6: Attendance Log Hub ---
+// --- Screen 3: Attendance Log Hub ---
 export const attendanceHubRowSchema = z.object({
 	sessionId: z.string(),
 	courseCode: z.string(),
@@ -236,8 +201,9 @@ export const attendanceHubRowSchema = z.object({
 	roomCode: z.string(),
 	buildingName: z.string(),
 	capacity: z.number().int().positive(),
-	facultyCode: facultyCodeSchema,
+	facultyCode: z.string(),
 	facultyName: z.string(),
+	department: z.string().optional(),
 	instructor: z.string(),
 	attendingCount: z.number().int().nonnegative(),
 	enrolledCount: z.number().int().nonnegative(),
@@ -250,6 +216,12 @@ export const attendanceHubRowSchema = z.object({
 export type AttendanceHubRow = z.output<typeof attendanceHubRowSchema>;
 
 export const dashboardAttendanceHubSchema = z.object({
+	role: dashboardViewRoleSchema,
+	scopeLabel: z.string(),
+	filterMode: overviewFilterModeSchema,
+	filterLabel: filterLabelSchema,
+	selectedScopeFilter: z.string().nullable(),
+	scopeFilterOptions: z.array(filterOptionSchema),
 	streamVersion: z.string(),
 	date: z.string(),
 	dateLabel: z.string(),
@@ -317,6 +289,8 @@ export type SessionLedgerStudent = z.output<typeof sessionLedgerStudentSchema>;
 
 export const dashboardSessionLogSchema = z.object({
 	sessionId: z.string(),
+	sessionDate: z.string().optional(),
+	canMarkAttendance: z.boolean().optional(),
 	courseCode: z.string(),
 	courseName: z.string(),
 	section: z.string(),
@@ -361,7 +335,7 @@ export const dashboardSessionLogResponseSchema = withDataSourceSchema(
 	dashboardSessionLogSchema,
 );
 
-// --- Supporting Directory: Students List ---
+// --- Screen 5: Students List ---
 export const dashboardStudentSummarySchema = z.object({
 	id: z.string(),
 	studentId: z.string(),
@@ -369,8 +343,9 @@ export const dashboardStudentSummarySchema = z.object({
 	initials: z.string(),
 	photoUrl: z.string().nullable(),
 	email: z.string(),
-	facultyCode: facultyCodeSchema,
+	facultyCode: z.string(),
 	facultyName: z.string(),
+	department: z.string(),
 	cohort: z.string(),
 	passkeyRegistered: z.boolean(),
 	attendanceRate: z.number().min(0).max(100),
@@ -384,6 +359,12 @@ export type DashboardStudentSummary = z.output<
 >;
 
 export const dashboardStudentsListSchema = z.object({
+	role: dashboardViewRoleSchema,
+	scopeLabel: z.string(),
+	filterMode: overviewFilterModeSchema,
+	filterLabel: filterLabelSchema,
+	selectedFilter: z.string().nullable(),
+	filterOptions: z.array(filterOptionSchema),
 	totalCount: z.number().int().nonnegative(),
 	registeredCount: z.number().int().nonnegative(),
 	averageRate: z.number().min(0).max(100),
@@ -397,7 +378,7 @@ export const dashboardStudentsListResponseSchema = withDataSourceSchema(
 	dashboardStudentsListSchema,
 );
 
-// --- Screen 5: Student Profile ---
+// --- Screen 6: Student Profile ---
 export const studentCourseBreakdownSchema = z.object({
 	sessionId: z.string(),
 	courseCode: z.string(),
@@ -438,7 +419,7 @@ export const dashboardStudentProfileSchema = z.object({
 		initials: z.string(),
 		photoUrl: z.string().nullable(),
 		email: z.string(),
-		facultyCode: facultyCodeSchema,
+		facultyCode: z.string(),
 		facultyName: z.string(),
 		programLabel: z.string(),
 		roomLabel: z.string(),

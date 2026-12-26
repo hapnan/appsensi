@@ -10,10 +10,6 @@ import { Separator } from "@appsensi/ui/components/separator";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	ArrowRight,
-	BarChart3,
-	Briefcase,
-	Building2,
-	Calculator,
 	CalendarDays,
 	ClipboardCheck,
 	Fingerprint,
@@ -21,7 +17,6 @@ import {
 	LayoutDashboard,
 	Search,
 	User,
-	UserCheck,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -29,17 +24,12 @@ interface QuickItem {
 	id: string;
 	label: string;
 	subtitle: string;
-	group: "Workspaces" | "Pages" | "Sessions" | "Students";
+	group: "Pages" | "Sessions" | "Students";
 	to:
 		| "/"
 		| "/attendance"
 		| "/schedule"
-		| "/analytics"
 		| "/students"
-		| "/finance"
-		| "/academic"
-		| "/student-affairs"
-		| "/lecturer"
 		| "/login"
 		| "/attendance/$sessionId"
 		| "/students/$studentId";
@@ -48,51 +38,16 @@ interface QuickItem {
 
 const QUICK_ITEMS: QuickItem[] = [
 	{
-		id: "ws-finance",
-		label: "Finance Dashboard",
-		subtitle: "Enrollment & credit totals by faculty",
-		group: "Workspaces",
-		to: "/finance",
-	},
-	{
-		id: "ws-academic",
-		label: "Academic Affairs",
-		subtitle: "Manage faculties, courses, staff & schedules",
-		group: "Workspaces",
-		to: "/academic",
-	},
-	{
-		id: "ws-student-affairs",
-		label: "Student Affairs",
-		subtitle: "Faculty students, enrollments & attendance",
-		group: "Workspaces",
-		to: "/student-affairs",
-	},
-	{
-		id: "ws-lecturer",
-		label: "Lecturer Dashboard",
-		subtitle: "Class rosters & daily attendance sheets",
-		group: "Workspaces",
-		to: "/lecturer",
-	},
-	{
-		id: "ws-login",
-		label: "Passkey Sign In",
-		subtitle: "Authenticate for role-scoped API access",
-		group: "Workspaces",
-		to: "/login",
-	},
-	{
 		id: "pg-overview",
 		label: "Overview",
-		subtitle: "Cross-campus passkey telemetry",
+		subtitle: "Role-scoped passkey telemetry",
 		group: "Pages",
 		to: "/",
 	},
 	{
 		id: "pg-attendance",
 		label: "Attendance Log Hub",
-		subtitle: "Active sessions & anomaly stream",
+		subtitle: "Active sessions & attendance stream",
 		group: "Pages",
 		to: "/attendance",
 	},
@@ -104,18 +59,18 @@ const QUICK_ITEMS: QuickItem[] = [
 		to: "/schedule",
 	},
 	{
-		id: "pg-analytics",
-		label: "Analytics",
-		subtitle: "12-week trends & faculty compliance",
-		group: "Pages",
-		to: "/analytics",
-	},
-	{
 		id: "pg-students",
 		label: "Students",
-		subtitle: "Master roster & passkey status",
+		subtitle: "Scoped roster & passkey status",
 		group: "Pages",
 		to: "/students",
+	},
+	{
+		id: "pg-login",
+		label: "Passkey Sign In",
+		subtitle: "Sign in as staff or lecturer",
+		group: "Pages",
+		to: "/login",
 	},
 	{
 		id: "ses-fcs-103",
@@ -144,7 +99,7 @@ const QUICK_ITEMS: QuickItem[] = [
 	{
 		id: "stu-001",
 		label: "David Kim (STU-FCS-001)",
-		subtitle: "Fakultas Ilmu Komputer · Verified",
+		subtitle: "Informatics · Verified",
 		group: "Students",
 		to: "/students/$studentId",
 		params: { studentId: "STU-FCS-001" },
@@ -152,7 +107,7 @@ const QUICK_ITEMS: QuickItem[] = [
 	{
 		id: "stu-002",
 		label: "Siddharth Anand (STU-FCS-002)",
-		subtitle: "Fakultas Ilmu Komputer · Verified",
+		subtitle: "Informatics · Verified",
 		group: "Students",
 		to: "/students/$studentId",
 		params: { studentId: "STU-FCS-002" },
@@ -160,7 +115,7 @@ const QUICK_ITEMS: QuickItem[] = [
 	{
 		id: "stu-003",
 		label: "Thais Lindqvist (STU-FCS-003)",
-		subtitle: "Fakultas Ilmu Komputer · Verified",
+		subtitle: "Information Systems · Verified",
 		group: "Students",
 		to: "/students/$studentId",
 		params: { studentId: "STU-FCS-003" },
@@ -168,7 +123,7 @@ const QUICK_ITEMS: QuickItem[] = [
 	{
 		id: "stu-006",
 		label: "Bima Arya Wijaya (STU-FCS-006)",
-		subtitle: "Fakultas Ilmu Komputer · No Passkey",
+		subtitle: "Data Science · No Passkey",
 		group: "Students",
 		to: "/students/$studentId",
 		params: { studentId: "STU-FCS-006" },
@@ -187,16 +142,6 @@ function ItemIcon({ item }: { item: QuickItem }) {
 			return (
 				<LayoutDashboard aria-hidden="true" className="size-4 text-outline" />
 			);
-		case "/finance":
-			return <Calculator aria-hidden="true" className="size-4 text-primary" />;
-		case "/academic":
-			return <Building2 aria-hidden="true" className="size-4 text-primary" />;
-		case "/student-affairs":
-			return <Briefcase aria-hidden="true" className="size-4 text-primary" />;
-		case "/lecturer":
-			return <UserCheck aria-hidden="true" className="size-4 text-primary" />;
-		case "/login":
-			return <Fingerprint aria-hidden="true" className="size-4 text-primary" />;
 		case "/attendance":
 			return (
 				<ClipboardCheck aria-hidden="true" className="size-4 text-outline" />
@@ -205,8 +150,8 @@ function ItemIcon({ item }: { item: QuickItem }) {
 			return (
 				<CalendarDays aria-hidden="true" className="size-4 text-outline" />
 			);
-		case "/analytics":
-			return <BarChart3 aria-hidden="true" className="size-4 text-outline" />;
+		case "/login":
+			return <Fingerprint aria-hidden="true" className="size-4 text-primary" />;
 		default:
 			return (
 				<GraduationCap aria-hidden="true" className="size-4 text-outline" />
@@ -235,8 +180,7 @@ export function CommandPalette({
 		);
 	}, [query]);
 
-	const groups: Array<"Workspaces" | "Pages" | "Sessions" | "Students"> = [
-		"Workspaces",
+	const groups: Array<"Pages" | "Sessions" | "Students"> = [
 		"Pages",
 		"Sessions",
 		"Students",

@@ -1,7 +1,3 @@
-import {
-	type FacultyCode,
-	facultyCodeSchema,
-} from "@appsensi/shared/dashboard-schemas";
 import { Button } from "@appsensi/ui/components/button";
 import { Input } from "@appsensi/ui/components/input";
 import {
@@ -14,32 +10,33 @@ import {
 	TableRow,
 } from "@appsensi/ui/components/table";
 import { cn } from "@appsensi/ui/lib/utils";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
+import { useDashboardAuth } from "#/components/auth/dashboard-auth";
 import { StatusBadge } from "#/components/dashboard/status-badge";
 import { useTRPC } from "#/integrations/trpc/react";
 
 const studentsSearchSchema = z.object({
 	q: z.string().optional().catch(undefined),
-	faculty: facultyCodeSchema.optional().catch(undefined),
+	filter: z.string().optional().catch(undefined),
 	passkey: z.enum(["all", "registered", "pending"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/students/")({
 	validateSearch: studentsSearchSchema,
-	loaderDeps: ({ search: { q, faculty, passkey } }) => ({
+	loaderDeps: ({ search: { q, filter, passkey } }) => ({
 		q,
-		faculty,
+		filter,
 		passkey,
 	}),
 	loader: async ({ context, deps }) => {
 		await context.queryClient.ensureQueryData(
 			context.trpc.dashboard.students.queryOptions({
 				query: deps.q,
-				faculty: deps.faculty,
+				filter: deps.filter,
 				passkey: deps.passkey,
 			}),
 		);
@@ -50,60 +47,74 @@ export const Route = createFileRoute("/students/")({
 	component: StudentsDirectoryPage,
 });
 
-const FACULTIES: Array<FacultyCode | undefined> = [
-	undefined,
-	"FCS",
-	"FEB",
-	"FIB",
-	"FTE",
-	"FBM",
-	"FTI",
-];
-
 function StudentsDirectoryPage() {
-	const { q = "", faculty, passkey = "all" } = Route.useSearch();
+	const { q = "", filter, passkey = "all" } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const trpc = useTRPC();
+	const { effectiveRole, isAuthenticated } = useDashboardAuth();
 	const [draft, setDraft] = useState(q);
 
-	const { data: result } = useSuspenseQuery(
-		trpc.dashboard.students.queryOptions({
+	const previewRole =
+		isAuthenticated || effectiveRole === "academic" ? undefined : effectiveRole;
+
+	const queryResult = useQuery({
+		...trpc.dashboard.students.queryOptions({
 			query: q || undefined,
-			faculty,
+			filter,
 			passkey,
+			previewRole,
 		}),
-	);
-	const directory = result.data;
+		placeholderData: keepPreviousData,
+	});
+	const directory = queryResult.data?.data;
 
 	const updateSearch = (next: {
 		q?: string;
-		faculty?: FacultyCode | undefined;
+		filter?: string | undefined;
 		passkey?: "all" | "registered" | "pending";
 	}) => {
 		const nextQ = next.q !== undefined ? next.q : q;
-		const nextFaculty = "faculty" in next ? next.faculty : faculty;
+		const nextFilter = "filter" in next ? next.filter : filter;
 		const nextPasskey = next.passkey ?? passkey;
 		void navigate({
 			to: "/students",
 			search: {
 				q: nextQ.trim() ? nextQ.trim() : undefined,
-				faculty: nextFaculty,
+				filter: nextFilter,
 				passkey: nextPasskey === "all" ? undefined : nextPasskey,
 			},
 			replace: true,
 		});
 	};
 
+	if (!directory) {
+		return (
+			<div className="p-6 text-muted-foreground text-xs">
+				Loading students directory…
+			</div>
+		);
+	}
+
+	const allChipLabel =
+		directory.filterMode === "code" ? "All Courses" : "All Faculties";
+
 	return (
 		<div className="flex flex-col gap-5 p-4 lg:p-6">
 			<section className="flex flex-col gap-3 rounded-lg border bg-card p-4 md:flex-row md:items-center md:justify-between">
 				<div className="flex flex-col gap-0.5">
-					<h1 className="font-semibold text-foreground text-xl tracking-tight">
-						Students Directory
-					</h1>
+					<div className="flex flex-wrap items-center gap-2">
+						<h1 className="font-semibold text-foreground text-xl tracking-tight">
+							Students Directory
+						</h1>
+						<StatusBadge
+							tone="active"
+							showDot={false}
+							label={directory.scopeLabel}
+						/>
+					</div>
 					<p className="text-muted-foreground text-xs">
-						Enrolled university roster with WebAuthn passkey registration status
-						and attendance standing.
+						Student roster scoped to your role with WebAuthn passkey
+						registration status and attendance standing.
 					</p>
 				</div>
 
@@ -164,28 +175,46 @@ function StudentsDirectoryPage() {
 				</div>
 			</section>
 
-			{/* Filters */}
+			{/* Dynamic role-adaptive filters */}
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<fieldset
-					aria-label="Filter by faculty"
+					aria-label={`Filter students by ${directory.filterLabel.toLowerCase()}`}
 					className="m-0 flex flex-wrap items-center gap-1 border-0 p-0"
 				>
-					{FACULTIES.map((code) => {
-						const active = faculty === code;
+					<span className="mr-1 font-mono text-[10px] text-outline uppercase tracking-wider">
+						{directory.filterLabel}:
+					</span>
+					<button
+						type="button"
+						aria-pressed={!directory.selectedFilter}
+						onClick={() => updateSearch({ filter: undefined })}
+						className={cn(
+							"h-7 rounded border px-2.5 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+							!directory.selectedFilter
+								? "border-primary bg-primary text-primary-foreground"
+								: "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+						)}
+					>
+						{allChipLabel}
+					</button>
+					{directory.filterOptions.map((opt) => {
+						const active =
+							directory.selectedFilter?.toLowerCase() ===
+							opt.value.toLowerCase();
 						return (
 							<button
-								key={code ?? "all"}
+								key={opt.value}
 								type="button"
 								aria-pressed={active}
-								onClick={() => updateSearch({ faculty: code })}
+								onClick={() => updateSearch({ filter: opt.value })}
 								className={cn(
-									"h-7 rounded border px-2.5 font-medium text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+									"h-7 rounded border px-2.5 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 									active
 										? "border-primary bg-primary text-primary-foreground"
 										: "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
 								)}
 							>
-								{code ?? "All Faculties"}
+								{opt.label}
 							</button>
 						);
 					})}
@@ -204,7 +233,7 @@ function StudentsDirectoryPage() {
 								aria-pressed={active}
 								onClick={() => updateSearch({ passkey: state })}
 								className={cn(
-									"h-7 rounded border px-2.5 font-mono text-[11px] capitalize transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+									"h-7 rounded border px-2.5 font-mono text-[11px] capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 									active
 										? "border-primary bg-primary-soft font-medium text-primary"
 										: "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -278,7 +307,7 @@ function StudentsDirectoryPage() {
 													className="size-8 shrink-0 rounded-full border object-cover"
 												/>
 											) : (
-												<span className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-primary-soft font-mono font-semibold text-primary text-[11px]">
+												<span className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-primary-soft font-mono font-semibold text-[11px] text-primary">
 													{student.initials}
 												</span>
 											)}
@@ -296,7 +325,9 @@ function StudentsDirectoryPage() {
 										{student.studentId}
 									</TableCell>
 									<TableCell className="px-4 text-xs">
-										{student.facultyCode} · {student.facultyName}
+										<span className="font-medium text-foreground">
+											{student.facultyCode} · {student.facultyName}
+										</span>
 									</TableCell>
 									<TableCell
 										className={cn(

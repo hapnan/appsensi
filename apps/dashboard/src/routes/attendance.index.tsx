@@ -21,7 +21,7 @@ import {
 	TableRow,
 } from "@appsensi/ui/components/table";
 import { cn } from "@appsensi/ui/lib/utils";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
 	CalendarDays,
@@ -36,6 +36,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useDashboardAuth } from "#/components/auth/dashboard-auth";
 import { StatusBadge } from "#/components/dashboard/status-badge";
 import { useTRPC } from "#/integrations/trpc/react";
 import { downloadCsv } from "#/lib/csv";
@@ -52,15 +53,17 @@ const hubSearchSchema = z.object({
 	q: z.string().optional().catch(undefined),
 	date: sessionDateSchema.optional().catch(undefined),
 	status: hubStatusSchema.optional().catch(undefined),
+	scope: z.string().optional().catch(undefined),
 	page: z.coerce.number().int().positive().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/attendance/")({
 	validateSearch: hubSearchSchema,
-	loaderDeps: ({ search: { q, date, status, page } }) => ({
+	loaderDeps: ({ search: { q, date, status, scope, page } }) => ({
 		q,
 		date,
 		status,
+		scope,
 		page,
 	}),
 	loader: async ({ context, deps }) => {
@@ -69,6 +72,7 @@ export const Route = createFileRoute("/attendance/")({
 				query: deps.q,
 				date: deps.date,
 				status: deps.status,
+				scopeFilter: deps.scope,
 				page: deps.page,
 				pageSize: 8,
 			}),
@@ -92,9 +96,10 @@ const STATUS_TABS: Array<{
 ];
 
 function AttendanceLogHubPage() {
-	const { q = "", date, status = "all", page = 1 } = Route.useSearch();
+	const { q = "", date, status = "all", scope, page = 1 } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const trpc = useTRPC();
+	const { effectiveRole, isAuthenticated } = useDashboardAuth();
 	const searchRef = useRef<HTMLInputElement>(null);
 	const [draftQuery, setDraftQuery] = useState(q);
 	const [calendarOpen, setCalendarOpen] = useState(false);
@@ -114,22 +119,28 @@ function AttendanceLogHubPage() {
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, []);
 
-	const { data: result } = useSuspenseQuery(
-		trpc.dashboard.attendanceHub.queryOptions({
+	const previewRole =
+		isAuthenticated || effectiveRole === "academic" ? undefined : effectiveRole;
+
+	const queryResult = useQuery({
+		...trpc.dashboard.attendanceHub.queryOptions({
 			query: q || undefined,
 			date,
 			status,
+			scopeFilter: scope,
 			page,
 			pageSize: 8,
+			previewRole,
 		}),
-	);
-	const hub = result.data;
-	const selectedDate = parseSessionDate(date ?? hub.date) ?? undefined;
+		placeholderData: keepPreviousData,
+	});
+	const hub = queryResult.data?.data;
 
 	const updateSearch = (next: {
 		q?: string;
 		date?: string | null;
 		status?: z.output<typeof hubStatusSchema>;
+		scope?: string | null;
 		page?: number;
 	}) => {
 		const nextQ = next.q !== undefined ? next.q : q;
@@ -139,6 +150,12 @@ function AttendanceLogHubPage() {
 				: typeof next.date === "string"
 					? next.date
 					: date;
+		const nextScope =
+			next.scope === null
+				? undefined
+				: typeof next.scope === "string"
+					? next.scope
+					: scope;
 		const nextStatus = next.status ?? status;
 		const nextPage = next.page ?? 1;
 		void navigate({
@@ -147,11 +164,22 @@ function AttendanceLogHubPage() {
 				q: nextQ.trim() ? nextQ.trim() : undefined,
 				date: nextDate,
 				status: nextStatus === "all" ? undefined : nextStatus,
+				scope: nextScope,
 				page: nextPage > 1 ? nextPage : undefined,
 			},
 			replace: true,
 		});
 	};
+
+	if (!hub) {
+		return (
+			<div className="p-6 text-muted-foreground text-xs">
+				Loading attendance logs…
+			</div>
+		);
+	}
+
+	const selectedDate = parseSessionDate(date ?? hub.date) ?? undefined;
 
 	const handleExport = () => {
 		downloadCsv(
@@ -163,6 +191,7 @@ function AttendanceLogHubPage() {
 				"Room",
 				"Building",
 				"Faculty",
+				"Department",
 				"Instructor",
 				"Attending",
 				"Enrolled",
@@ -178,6 +207,7 @@ function AttendanceLogHubPage() {
 				r.roomCode,
 				r.buildingName,
 				r.facultyName,
+				r.department ?? "",
 				r.instructor,
 				r.attendingCount,
 				r.enrolledCount,
@@ -205,6 +235,7 @@ function AttendanceLogHubPage() {
 						<h1 className="font-semibold text-foreground text-xl tracking-tight">
 							Attendance Log Hub
 						</h1>
+						<StatusBadge tone="active" label={hub.scopeLabel} showDot={false} />
 						<StatusBadge
 							tone="neutral"
 							label={hub.streamVersion}
@@ -212,8 +243,8 @@ function AttendanceLogHubPage() {
 						/>
 					</div>
 					<p className="text-muted-foreground text-xs">
-						Course-level WebAuthn attendance streams, quorum rates, and direct
-						drill-down to cryptographic session logs.
+						Course-level WebAuthn attendance streams scoped to your account role
+						with direct session log drill-down.
 					</p>
 				</div>
 
@@ -251,7 +282,7 @@ function AttendanceLogHubPage() {
 			<section className="grid grid-cols-1 divide-y border-b bg-card md:grid-cols-2 md:divide-x md:divide-y-0 lg:grid-cols-4">
 				<div className="flex flex-col justify-between gap-2 p-4">
 					<div className="flex items-center justify-between gap-2">
-						<span className="font-medium text-muted-foreground text-[11px] uppercase tracking-wider">
+						<span className="font-medium text-[11px] text-muted-foreground uppercase tracking-wider">
 							Logs Ingested Today
 						</span>
 						<StatusBadge
@@ -283,7 +314,7 @@ function AttendanceLogHubPage() {
 
 				<div className="flex flex-col justify-between gap-2 p-4">
 					<div className="flex items-center justify-between gap-2">
-						<span className="font-medium text-muted-foreground text-[11px] uppercase tracking-wider">
+						<span className="font-medium text-[11px] text-muted-foreground uppercase tracking-wider">
 							WebAuthn Handshakes
 						</span>
 						<StatusBadge
@@ -308,13 +339,15 @@ function AttendanceLogHubPage() {
 
 				<div className="flex flex-col justify-between gap-2 p-4">
 					<div className="flex items-center justify-between gap-2">
-						<span className="font-medium text-muted-foreground text-[11px] uppercase tracking-wider">
+						<span className="font-medium text-[11px] text-muted-foreground uppercase tracking-wider">
 							Flagged Mismatches
 						</span>
 						<StatusBadge
-							tone="danger"
-							pulse
-							label="Action Required"
+							tone={hub.kpis.flaggedAnomalies > 0 ? "danger" : "success"}
+							pulse={hub.kpis.flaggedAnomalies > 0}
+							label={
+								hub.kpis.flaggedAnomalies > 0 ? "Action Required" : "Clear"
+							}
 							showDot={false}
 						/>
 					</div>
@@ -338,7 +371,7 @@ function AttendanceLogHubPage() {
 
 				<div className="flex flex-col justify-between gap-2 p-4">
 					<div className="flex items-center justify-between gap-2">
-						<span className="font-medium text-muted-foreground text-[11px] uppercase tracking-wider">
+						<span className="font-medium text-[11px] text-muted-foreground uppercase tracking-wider">
 							Auth Latency &amp; Rooms
 						</span>
 						<StatusBadge tone="success" label="Nominal" />
@@ -364,104 +397,153 @@ function AttendanceLogHubPage() {
 			</section>
 
 			{/* Search & Filter Strip */}
-			<section className="flex flex-col gap-3 border-b bg-background px-4 py-3 xl:flex-row xl:items-center xl:justify-between lg:px-6">
-				<form
-					onSubmit={(e) => {
-						e.preventDefault();
-						updateSearch({ q: draftQuery, page: 1 });
-					}}
-					className="relative flex-1 xl:max-w-xl"
-				>
-					<Search
-						aria-hidden="true"
-						className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-2.5 size-4 text-outline"
-					/>
-					<Input
-						ref={searchRef}
-						type="search"
-						value={draftQuery}
-						onChange={(e) => {
-							const val = e.target.value;
-							setDraftQuery(val);
-							updateSearch({ q: val, page: 1 });
+			<section className="flex flex-col gap-3 border-b bg-background px-4 py-3 lg:px-6">
+				<div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+					<form
+						onSubmit={(e) => {
+							e.preventDefault();
+							updateSearch({ q: draftQuery, page: 1 });
 						}}
-						placeholder="Search course code (e.g. FCS-103), faculty, room, or instructor…"
-						aria-label="Search attendance sessions"
-						className="h-8 bg-card pl-8 text-xs"
-					/>
-				</form>
-
-				<div className="flex flex-wrap items-center gap-2">
-					<fieldset
-						aria-label="Filter by session status"
-						className="m-0 flex flex-wrap items-center gap-1 border-0 p-0"
+						className="relative flex-1 xl:max-w-xl"
 					>
-						{STATUS_TABS.map((tab) => {
-							const active = status === tab.value;
+						<Search
+							aria-hidden="true"
+							className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-2.5 size-4 text-outline"
+						/>
+						<Input
+							ref={searchRef}
+							type="search"
+							value={draftQuery}
+							onChange={(e) => {
+								const val = e.target.value;
+								setDraftQuery(val);
+								updateSearch({ q: val, page: 1 });
+							}}
+							placeholder="Search course code, faculty, room, or instructor…"
+							aria-label="Search attendance sessions"
+							className="h-8 bg-card pl-8 text-xs"
+						/>
+					</form>
+
+					<div className="flex flex-wrap items-center gap-2">
+						<fieldset
+							aria-label="Filter by session status"
+							className="m-0 flex flex-wrap items-center gap-1 border-0 p-0"
+						>
+							{STATUS_TABS.map((tab) => {
+								const active = status === tab.value;
+								return (
+									<button
+										key={tab.value}
+										type="button"
+										aria-pressed={active}
+										onClick={() => updateSearch({ status: tab.value, page: 1 })}
+										className={cn(
+											"h-7 rounded border px-2.5 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+											active
+												? "border-primary bg-primary text-primary-foreground"
+												: "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+										)}
+									>
+										{tab.label}
+									</button>
+								);
+							})}
+						</fieldset>
+
+						<Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+							<PopoverTrigger asChild>
+								<button
+									type="button"
+									aria-label="Select attendance date"
+									className="flex h-7 items-center gap-1.5 rounded border bg-card px-2.5 font-mono text-[11px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+								>
+									<CalendarDays
+										aria-hidden="true"
+										className="size-3.5 text-outline"
+									/>
+									<span>{hub.dateLabel}</span>
+									<span className="text-outline">({hub.weekLabel})</span>
+								</button>
+							</PopoverTrigger>
+							<PopoverContent align="end" className="w-auto p-0">
+								<Calendar
+									mode="single"
+									selected={selectedDate}
+									defaultMonth={selectedDate}
+									onSelect={(picked) => {
+										if (picked) {
+											updateSearch({
+												date: formatSessionDate(picked),
+												page: 1,
+											});
+											setCalendarOpen(false);
+										}
+									}}
+								/>
+								{date && (
+									<div className="flex justify-end border-t p-2">
+										<Button
+											type="button"
+											variant="ghost"
+											size="xs"
+											onClick={() => {
+												updateSearch({ date: null, page: 1 });
+												setCalendarOpen(false);
+											}}
+										>
+											Reset to default date
+										</Button>
+									</div>
+								)}
+							</PopoverContent>
+						</Popover>
+					</div>
+				</div>
+
+				{/* Role-scoped Filter Chips */}
+				{hub.scopeFilterOptions.length > 0 && (
+					<fieldset
+						aria-label={`Filter by ${hub.filterLabel.toLowerCase()}`}
+						className="m-0 flex flex-wrap items-center gap-1.5 border-0 p-0"
+					>
+						<span className="mr-1 font-mono text-[10px] text-outline uppercase tracking-wider">
+							{hub.filterLabel}:
+						</span>
+						<button
+							type="button"
+							aria-pressed={!scope}
+							onClick={() => updateSearch({ scope: null, page: 1 })}
+							className={cn(
+								"h-6 rounded border px-2 font-medium text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+								!scope
+									? "border-primary bg-primary-soft text-primary"
+									: "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+							)}
+						>
+							All
+						</button>
+						{hub.scopeFilterOptions.map((opt) => {
+							const active = scope?.toLowerCase() === opt.value.toLowerCase();
 							return (
 								<button
-									key={tab.value}
+									key={opt.value}
 									type="button"
 									aria-pressed={active}
-									onClick={() => updateSearch({ status: tab.value, page: 1 })}
+									onClick={() => updateSearch({ scope: opt.value, page: 1 })}
 									className={cn(
-										"h-7 rounded border px-2.5 font-medium text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+										"h-6 rounded border px-2 font-medium text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 										active
-											? "border-primary bg-primary text-primary-foreground"
+											? "border-primary bg-primary-soft text-primary"
 											: "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
 									)}
 								>
-									{tab.label}
+									{opt.label}
 								</button>
 							);
 						})}
 					</fieldset>
-
-					<Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-						<PopoverTrigger asChild>
-							<button
-								type="button"
-								aria-label="Select attendance date"
-								className="flex h-7 items-center gap-1.5 rounded border bg-card px-2.5 font-mono text-[11px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-							>
-								<CalendarDays
-									aria-hidden="true"
-									className="size-3.5 text-outline"
-								/>
-								<span>{hub.dateLabel}</span>
-								<span className="text-outline">({hub.weekLabel})</span>
-							</button>
-						</PopoverTrigger>
-						<PopoverContent align="end" className="w-auto p-0">
-							<Calendar
-								mode="single"
-								selected={selectedDate}
-								defaultMonth={selectedDate}
-								onSelect={(picked) => {
-									if (picked) {
-										updateSearch({ date: formatSessionDate(picked), page: 1 });
-										setCalendarOpen(false);
-									}
-								}}
-							/>
-							{date && (
-								<div className="flex justify-end border-t p-2">
-									<Button
-										type="button"
-										variant="ghost"
-										size="xs"
-										onClick={() => {
-											updateSearch({ date: null, page: 1 });
-											setCalendarOpen(false);
-										}}
-									>
-										Reset to default date
-									</Button>
-								</div>
-							)}
-						</PopoverContent>
-					</Popover>
-				</div>
+				)}
 			</section>
 
 			{/* Master Table */}
@@ -565,7 +647,7 @@ function AttendanceLogHubPage() {
 													{row.facultyName}
 												</span>
 												<span className="text-[11px] text-outline">
-													{row.instructor}
+													{row.facultyCode} · {row.instructor}
 												</span>
 											</div>
 										</TableCell>
@@ -638,6 +720,7 @@ function AttendanceLogHubPage() {
 												<Link
 													to="/attendance/$sessionId"
 													params={{ sessionId: row.sessionId }}
+													search={date ? { date } : undefined}
 												>
 													<FileText data-icon="inline-start" />
 													Detail Log

@@ -16,7 +16,6 @@ import {
 	AlertCircle,
 	Briefcase,
 	Building2,
-	Calculator,
 	ExternalLink,
 	Fingerprint,
 	GraduationCap,
@@ -27,9 +26,8 @@ import { toast } from "sonner";
 import { z } from "zod";
 import {
 	formatRoleLabel,
-	getHomeRouteForUser,
 	useDashboardAuth,
-} from "#/components/auth/role-gate";
+} from "#/components/auth/dashboard-auth";
 import { env } from "#/env";
 import { useTRPC } from "#/integrations/trpc/react";
 import { setClientSessionToken } from "#/lib/auth-session";
@@ -49,41 +47,34 @@ export const Route = createFileRoute("/login")({
 
 const ROLE_CARDS = [
 	{
-		label: "Finance",
-		requirement: 'jobRole: "finance"',
-		path: "/finance",
-		icon: Calculator,
-	},
-	{
-		label: "Academic Affairs",
+		label: "Academic Division",
 		requirement: 'jobRole: "academic_affairs"',
-		path: "/academic",
+		scope: "Full campus view · filter by Faculty",
 		icon: Building2,
 	},
 	{
-		label: "Student Affairs",
+		label: "Administrative Staff",
 		requirement: 'jobRole: "student_affairs" + faculty',
-		path: "/student-affairs",
+		scope: "Faculty-scoped · filter by Course Code",
 		icon: Briefcase,
 	},
 	{
 		label: "Lecturer",
-		requirement: "lecturer account + profile",
-		path: "/lecturer",
+		requirement: "lecturer account + linked profile",
+		scope: "Taught courses & students · filter by Code",
 		icon: GraduationCap,
 	},
 ] as const;
 
 function sanitizeRedirect(
 	raw: string | undefined,
-): "/finance" | "/academic" | "/student-affairs" | "/lecturer" | "/" | null {
+): "/" | "/attendance" | "/schedule" | "/students" | null {
 	if (!raw) return null;
 	if (
 		raw === "/" ||
-		raw === "/finance" ||
-		raw === "/academic" ||
-		raw === "/student-affairs" ||
-		raw === "/lecturer"
+		raw === "/attendance" ||
+		raw === "/schedule" ||
+		raw === "/students"
 	) {
 		return raw;
 	}
@@ -141,8 +132,7 @@ function LoginPage() {
 					description: formatRoleLabel(result.user),
 				},
 			);
-			const target =
-				sanitizeRedirect(redirect) ?? getHomeRouteForUser(result.user);
+			const target = sanitizeRedirect(redirect) ?? "/";
 			void navigate({ to: target });
 		} catch (error) {
 			const message = describeLoginError(error);
@@ -167,8 +157,8 @@ function LoginPage() {
 									Sign in with Passkey
 								</CardTitle>
 								<CardDescription id={hintId} className="text-xs">
-									Authenticate via WebAuthn to access role-scoped Appsensi
-									dashboard APIs.
+									Employees and faculty authenticate via WebAuthn to access the
+									unified dashboard.
 								</CardDescription>
 							</div>
 						</div>
@@ -220,7 +210,7 @@ function LoginPage() {
 									required
 									value={username}
 									disabled={isPending}
-									placeholder="e.g. EMP-FIN-001 or LEC-FCS-001"
+									placeholder="e.g. EMP-AC-001 or LEC-FCS-001"
 									aria-invalid={validationError ? "true" : "false"}
 									aria-describedby={
 										validationError
@@ -303,10 +293,10 @@ function LoginPage() {
 
 				<Card className="lg:col-span-5">
 					<CardHeader>
-						<CardTitle className="text-sm">Role Access Matrix</CardTitle>
+						<CardTitle className="text-sm">Unified Role Scoping</CardTitle>
 						<CardDescription className="text-xs">
-							Session tokens expire after 24 hours on appsensi-server and are
-							sent via Authorization: Bearer.
+							Every role shares the same interface — data and filters adapt
+							automatically after sign-in.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="flex flex-col gap-2.5">
@@ -314,7 +304,7 @@ function LoginPage() {
 							const Icon = role.icon;
 							return (
 								<div
-									key={role.path}
+									key={role.label}
 									className="flex items-start gap-2.5 rounded border bg-muted/40 p-2.5"
 								>
 									<Icon
@@ -328,8 +318,8 @@ function LoginPage() {
 										<span className="truncate font-mono text-[10px] text-outline">
 											{role.requirement}
 										</span>
-										<span className="font-mono text-[10px] text-muted-foreground">
-											{role.path}
+										<span className="text-[11px] text-muted-foreground">
+											{role.scope}
 										</span>
 									</div>
 								</div>
@@ -337,11 +327,8 @@ function LoginPage() {
 						})}
 						<Separator />
 						<p className="text-[11px] text-muted-foreground">
-							Browser passkey login requires{" "}
-							<code className="font-mono text-foreground">localhost</code> or
-							HTTPS with matching RP ID and{" "}
-							<code className="font-mono text-foreground">ALLOWED_ORIGINS</code>
-							.
+							Login gating before accessing dashboard pages will be enforced
+							once you confirm.
 						</p>
 					</CardContent>
 				</Card>

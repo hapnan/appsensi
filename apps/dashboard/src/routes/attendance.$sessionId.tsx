@@ -1,4 +1,5 @@
 import type { SessionLedgerStudent } from "@appsensi/shared/dashboard-schemas";
+import { sessionDateSchema, todaySessionDate } from "@appsensi/shared/date";
 import { Button } from "@appsensi/ui/components/button";
 import {
 	Dialog,
@@ -9,20 +10,43 @@ import {
 } from "@appsensi/ui/components/dialog";
 import { Input } from "@appsensi/ui/components/input";
 import { cn } from "@appsensi/ui/lib/utils";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import {
+	keepPreviousData,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Download, Flag, Router, Search, ShieldCheck } from "lucide-react";
+import {
+	Check,
+	Download,
+	Flag,
+	Router,
+	Search,
+	ShieldCheck,
+	Undo2,
+} from "lucide-react";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { z } from "zod";
+import { useDashboardAuth } from "#/components/auth/dashboard-auth";
 import { SessionHistogram } from "#/components/dashboard/session-histogram";
 import { StatusBadge } from "#/components/dashboard/status-badge";
 import { useTRPC } from "#/integrations/trpc/react";
 import { downloadCsv } from "#/lib/csv";
 
+const sessionLogSearchSchema = z.object({
+	date: sessionDateSchema.optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/attendance/$sessionId")({
-	loader: async ({ context, params }) => {
+	validateSearch: sessionLogSearchSchema,
+	loaderDeps: ({ search: { date } }) => ({ date }),
+	loader: async ({ context, params, deps }) => {
 		await context.queryClient.ensureQueryData(
 			context.trpc.dashboard.sessionLog.queryOptions({
 				sessionId: params.sessionId,
+				date: deps.date,
 			}),
 		);
 	},
@@ -46,19 +70,62 @@ const LEDGER_STATUS_FILTERS: ReadonlyArray<{
 
 function SessionLogPage() {
 	const { sessionId } = Route.useParams();
+	const { date } = Route.useSearch();
 	const trpc = useTRPC();
-	const { data: result } = useSuspenseQuery(
-		trpc.dashboard.sessionLog.queryOptions({ sessionId }),
-	);
-	const session = result.data;
+	const queryClient = useQueryClient();
+	const { effectiveRole, isAuthenticated } = useDashboardAuth();
+
+	const previewRole =
+		isAuthenticated || effectiveRole === "academic" ? undefined : effectiveRole;
+
+	const queryResult = useQuery({
+		...trpc.dashboard.sessionLog.queryOptions({
+			sessionId,
+			date,
+			previewRole,
+		}),
+		placeholderData: keepPreviousData,
+	});
+	const session = queryResult.data?.data;
 
 	const [search, setSearch] = useState("");
 	const [statusFilter, setStatusFilter] = useState<LedgerStatusFilter>("all");
 	const [inspected, setInspected] = useState<SessionLedgerStudent | null>(null);
 
+	const markPresent = useMutation({
+		...trpc.lecturer.markAttendance.mutationOptions(),
+		onSuccess: () => {
+			toast.success("Marked student present");
+			void queryClient.invalidateQueries({
+				queryKey: trpc.dashboard.pathKey(),
+			});
+		},
+		onError: (err) => {
+			toast.error("Failed to mark attendance", {
+				description: err instanceof Error ? err.message : "Request failed.",
+			});
+		},
+	});
+
+	const removePresent = useMutation({
+		...trpc.lecturer.deleteAttendance.mutationOptions(),
+		onSuccess: () => {
+			toast.success("Attendance record removed");
+			void queryClient.invalidateQueries({
+				queryKey: trpc.dashboard.pathKey(),
+			});
+		},
+		onError: (err) => {
+			toast.error("Failed to remove attendance", {
+				description: err instanceof Error ? err.message : "Request failed.",
+			});
+		},
+	});
+
 	const filteredStudents = useMemo(() => {
+		const students = session?.students ?? [];
 		const term = search.trim().toLowerCase();
-		return session.students.filter((s) => {
+		return students.filter((s) => {
 			if (statusFilter !== "all" && s.status !== statusFilter) {
 				return false;
 			}
@@ -69,7 +136,17 @@ function SessionLogPage() {
 				s.authenticatorType.toLowerCase().includes(term)
 			);
 		});
-	}, [session.students, search, statusFilter]);
+	}, [session?.students, search, statusFilter]);
+
+	if (!session) {
+		return (
+			<div className="p-6 text-muted-foreground text-xs">
+				Loading session log…
+			</div>
+		);
+	}
+
+	const activeDate = session.sessionDate ?? date ?? todaySessionDate();
 
 	const handleExport = () => {
 		downloadCsv(
@@ -109,7 +186,7 @@ function SessionLogPage() {
 						className="flex items-center gap-1.5 font-mono text-[11px] text-outline"
 					>
 						<Link to="/" className="hover:text-primary">
-							Telemetry
+							Overview
 						</Link>
 						<span aria-hidden="true">/</span>
 						<Link to="/attendance" className="hover:text-primary">
@@ -117,7 +194,7 @@ function SessionLogPage() {
 						</Link>
 						<span aria-hidden="true">/</span>
 						<span className="font-medium text-foreground">
-							{session.sessionId}
+							{session.courseCode}
 						</span>
 					</nav>
 					<StatusBadge
@@ -260,10 +337,12 @@ function SessionLogPage() {
 				</section>
 
 				{/* Arrival histogram */}
-				<SessionHistogram
-					buckets={session.histogram}
-					samplingWindow={`${session.dateLabel} · ${session.samplingWindow}`}
-				/>
+				{session.histogram.length > 0 && (
+					<SessionHistogram
+						buckets={session.histogram}
+						samplingWindow={`${session.dateLabel} · ${session.samplingWindow}`}
+					/>
+				)}
 
 				{/* Split Grid: Telemetry Properties (4) + Student Check-In Ledger (8) */}
 				<div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
@@ -271,7 +350,7 @@ function SessionLogPage() {
 						<div className="flex items-center justify-between border-b pb-2.5">
 							<div className="flex items-center gap-2">
 								<Router aria-hidden="true" className="size-4 text-primary" />
-								<h2 className="font-semibold text-sm text-foreground">
+								<h2 className="font-semibold text-foreground text-sm">
 									Session Telemetry
 								</h2>
 							</div>
@@ -328,7 +407,7 @@ function SessionLogPage() {
 					<section className="flex flex-col gap-3 rounded-lg border bg-card p-4 lg:col-span-8">
 						<div className="flex flex-wrap items-center justify-between gap-2">
 							<div className="flex items-center gap-2">
-								<h2 className="font-semibold text-sm text-foreground">
+								<h2 className="font-semibold text-foreground text-sm">
 									Student Check-In Ledger
 								</h2>
 								<span className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">
@@ -420,7 +499,7 @@ function SessionLogPage() {
 												<div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-outline">
 													<span>{student.studentId}</span>
 													<span aria-hidden="true">·</span>
-													<span>{student.authenticatorType}</span>
+													<span>{student.department}</span>
 													{student.checkedInAt && (
 														<>
 															<span aria-hidden="true">·</span>
@@ -444,6 +523,41 @@ function SessionLogPage() {
 												}
 												label={student.statusLabel}
 											/>
+											{session.canMarkAttendance &&
+												(student.status === "present" ? (
+													<Button
+														type="button"
+														variant="outline"
+														size="xs"
+														disabled={removePresent.isPending}
+														onClick={() =>
+															removePresent.mutate({
+																scheduleId: session.sessionId,
+																studentId: student.studentUuid,
+																date: activeDate,
+															})
+														}
+													>
+														<Undo2 data-icon="inline-start" />
+														Undo
+													</Button>
+												) : (
+													<Button
+														type="button"
+														size="xs"
+														disabled={markPresent.isPending}
+														onClick={() =>
+															markPresent.mutate({
+																scheduleId: session.sessionId,
+																studentId: student.studentUuid,
+																date: activeDate,
+															})
+														}
+													>
+														<Check data-icon="inline-start" />
+														Mark Present
+													</Button>
+												))}
 											<Button
 												type="button"
 												variant="ghost"

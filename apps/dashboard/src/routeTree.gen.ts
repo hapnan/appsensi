@@ -10,13 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AcademicRouteImport } from './routes/academic'
-import { Route as AnalyticsRouteImport } from './routes/analytics'
-import { Route as FinanceRouteImport } from './routes/finance'
-import { Route as LecturerRouteImport } from './routes/lecturer'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ScheduleRouteImport } from './routes/schedule'
-import { Route as StudentAffairsRouteImport } from './routes/student-affairs'
 import { Route as AttendanceIndexRouteImport } from './routes/attendance.index'
 import { Route as AttendanceSessionIdRouteImport } from './routes/attendance.$sessionId'
 import { Route as StudentsIndexRouteImport } from './routes/students.index'
@@ -28,26 +23,6 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AcademicRoute = AcademicRouteImport.update({
-  id: '/academic',
-  path: '/academic',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AnalyticsRoute = AnalyticsRouteImport.update({
-  id: '/analytics',
-  path: '/analytics',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FinanceRoute = FinanceRouteImport.update({
-  id: '/finance',
-  path: '/finance',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LecturerRoute = LecturerRouteImport.update({
-  id: '/lecturer',
-  path: '/lecturer',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -56,11 +31,6 @@ const LoginRoute = LoginRouteImport.update({
 const ScheduleRoute = ScheduleRouteImport.update({
   id: '/schedule',
   path: '/schedule',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const StudentAffairsRoute = StudentAffairsRouteImport.update({
-  id: '/student-affairs',
-  path: '/student-affairs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AttendanceIndexRoute = AttendanceIndexRouteImport.update({
@@ -91,13 +61,8 @@ const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/academic': typeof AcademicRoute
-  '/analytics': typeof AnalyticsRoute
-  '/finance': typeof FinanceRoute
-  '/lecturer': typeof LecturerRoute
   '/login': typeof LoginRoute
   '/schedule': typeof ScheduleRoute
-  '/student-affairs': typeof StudentAffairsRoute
   '/attendance/$sessionId': typeof AttendanceSessionIdRoute
   '/students/$studentId': typeof StudentsStudentIdRoute
   '/attendance/': typeof AttendanceIndexRoute
@@ -106,13 +71,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/academic': typeof AcademicRoute
-  '/analytics': typeof AnalyticsRoute
-  '/finance': typeof FinanceRoute
-  '/lecturer': typeof LecturerRoute
   '/login': typeof LoginRoute
   '/schedule': typeof ScheduleRoute
-  '/student-affairs': typeof StudentAffairsRoute
   '/attendance/$sessionId': typeof AttendanceSessionIdRoute
   '/students/$studentId': typeof StudentsStudentIdRoute
   '/attendance': typeof AttendanceIndexRoute
@@ -122,13 +82,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/academic': typeof AcademicRoute
-  '/analytics': typeof AnalyticsRoute
-  '/finance': typeof FinanceRoute
-  '/lecturer': typeof LecturerRoute
   '/login': typeof LoginRoute
   '/schedule': typeof ScheduleRoute
-  '/student-affairs': typeof StudentAffairsRoute
   '/attendance/$sessionId': typeof AttendanceSessionIdRoute
   '/students/$studentId': typeof StudentsStudentIdRoute
   '/attendance/': typeof AttendanceIndexRoute
@@ -139,13 +94,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/academic'
-    | '/analytics'
-    | '/finance'
-    | '/lecturer'
     | '/login'
     | '/schedule'
-    | '/student-affairs'
     | '/attendance/$sessionId'
     | '/students/$studentId'
     | '/attendance/'
@@ -154,13 +104,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/academic'
-    | '/analytics'
-    | '/finance'
-    | '/lecturer'
     | '/login'
     | '/schedule'
-    | '/student-affairs'
     | '/attendance/$sessionId'
     | '/students/$studentId'
     | '/attendance'
@@ -169,13 +114,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/academic'
-    | '/analytics'
-    | '/finance'
-    | '/lecturer'
     | '/login'
     | '/schedule'
-    | '/student-affairs'
     | '/attendance/$sessionId'
     | '/students/$studentId'
     | '/attendance/'
@@ -185,13 +125,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AcademicRoute: typeof AcademicRoute
-  AnalyticsRoute: typeof AnalyticsRoute
-  FinanceRoute: typeof FinanceRoute
-  LecturerRoute: typeof LecturerRoute
   LoginRoute: typeof LoginRoute
   ScheduleRoute: typeof ScheduleRoute
-  StudentAffairsRoute: typeof StudentAffairsRoute
   AttendanceSessionIdRoute: typeof AttendanceSessionIdRoute
   StudentsStudentIdRoute: typeof StudentsStudentIdRoute
   AttendanceIndexRoute: typeof AttendanceIndexRoute
@@ -208,34 +143,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/academic': {
-      id: '/academic'
-      path: '/academic'
-      fullPath: '/academic'
-      preLoaderRoute: typeof AcademicRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/analytics': {
-      id: '/analytics'
-      path: '/analytics'
-      fullPath: '/analytics'
-      preLoaderRoute: typeof AnalyticsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/finance': {
-      id: '/finance'
-      path: '/finance'
-      fullPath: '/finance'
-      preLoaderRoute: typeof FinanceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/lecturer': {
-      id: '/lecturer'
-      path: '/lecturer'
-      fullPath: '/lecturer'
-      preLoaderRoute: typeof LecturerRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -248,13 +155,6 @@ declare module '@tanstack/react-router' {
       path: '/schedule'
       fullPath: '/schedule'
       preLoaderRoute: typeof ScheduleRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/student-affairs': {
-      id: '/student-affairs'
-      path: '/student-affairs'
-      fullPath: '/student-affairs'
-      preLoaderRoute: typeof StudentAffairsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/attendance/': {
@@ -297,13 +197,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AcademicRoute: AcademicRoute,
-  AnalyticsRoute: AnalyticsRoute,
-  FinanceRoute: FinanceRoute,
-  LecturerRoute: LecturerRoute,
   LoginRoute: LoginRoute,
   ScheduleRoute: ScheduleRoute,
-  StudentAffairsRoute: StudentAffairsRoute,
   AttendanceSessionIdRoute: AttendanceSessionIdRoute,
   StudentsStudentIdRoute: StudentsStudentIdRoute,
   AttendanceIndexRoute: AttendanceIndexRoute,

@@ -9,7 +9,7 @@ import {
 	TableRow,
 } from "@appsensi/ui/components/table";
 import { cn } from "@appsensi/ui/lib/utils";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
 	Activity,
@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useDashboardAuth } from "#/components/auth/dashboard-auth";
 import { StatTile } from "#/components/dashboard/stat-tile";
 import { StatusBadge } from "#/components/dashboard/status-badge";
 import { useTRPC } from "#/integrations/trpc/react";
@@ -52,11 +53,27 @@ export const Route = createFileRoute("/students/$studentId")({
 function StudentProfilePage() {
 	const { studentId } = Route.useParams();
 	const trpc = useTRPC();
-	const { data: result } = useSuspenseQuery(
-		trpc.dashboard.studentProfile.queryOptions({ studentId }),
-	);
-	const profile = result.data;
+	const { effectiveRole, isAuthenticated } = useDashboardAuth();
+	const previewRole =
+		isAuthenticated || effectiveRole === "academic" ? undefined : effectiveRole;
+
+	const queryResult = useQuery({
+		...trpc.dashboard.studentProfile.queryOptions({
+			studentId,
+			previewRole,
+		}),
+		placeholderData: keepPreviousData,
+	});
+	const profile = queryResult.data?.data;
 	const [pinging, setPinging] = useState(false);
+
+	if (!profile) {
+		return (
+			<div className="p-6 text-muted-foreground text-xs">
+				Loading student profile…
+			</div>
+		);
+	}
 
 	const handleExportTranscript = () => {
 		downloadCsv(

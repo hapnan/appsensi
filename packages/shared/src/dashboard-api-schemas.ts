@@ -36,45 +36,23 @@ export const loginFinishResponseSchema = z.looseObject({
 });
 export type LoginFinishResponse = z.output<typeof loginFinishResponseSchema>;
 
-// --- Finance Dashboard ---
-export const financeByFacultySchema = z.looseObject({
-	facultyId: z.string(),
-	facultyCode: z.string(),
-	facultyName: z.string(),
-	totalStudents: z.number(),
-	registeredStudents: z.number(),
-	enrolledStudents: z.number(),
-	totalCredits: z.number(),
-});
-export type FinanceByFaculty = z.output<typeof financeByFacultySchema>;
-
-export const financeSummarySchema = z.looseObject({
-	totalStudents: z.number(),
-	registeredStudents: z.number(),
-	enrolledStudents: z.number(),
-	totalCredits: z.number(),
-	totalFaculties: z.number(),
-	academicTerm: z.string().nullish(),
-	byFaculty: z.array(financeByFacultySchema),
-});
-export type FinanceSummary = z.output<typeof financeSummarySchema>;
-
-export const financeStudentRowSchema = z.looseObject({
+// --- Public Registration Directory (Academic campus students view) ---
+export const publicRegistrationStudentSchema = z.looseObject({
 	id: z.string(),
-	studentId: z.string(),
 	name: z.string(),
+	username: z.string(),
 	department: z.string().nullish(),
-	facultyId: z.string().nullish(),
-	facultyCode: z.string().nullish(),
-	facultyName: z.string().nullish(),
-	enrolledCourses: z.number(),
-	enrolledCredits: z.number(),
-	isRegistered: z.boolean(),
+	userId: z.string().nullish(),
+	email: z.string().nullish(),
 	createdAt: z.string().nullish(),
+	isRegistered: z.boolean().optional().default(false),
 });
-export type FinanceStudentRow = z.output<typeof financeStudentRowSchema>;
-
-export const financeStudentsListSchema = z.array(financeStudentRowSchema);
+export type PublicRegistrationStudent = z.output<
+	typeof publicRegistrationStudentSchema
+>;
+export const publicRegistrationStudentsListSchema = z.array(
+	publicRegistrationStudentSchema,
+);
 
 // --- Academic Affairs Dashboard (snake_case models per backend handoff) ---
 export const academicSummarySchema = z.looseObject({
