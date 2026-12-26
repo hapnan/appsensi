@@ -20,7 +20,7 @@ import {
 	ShieldCheck,
 } from "lucide-react";
 import { z } from "zod";
-import { useDashboardAuth } from "#/components/auth/dashboard-auth";
+import { QueryErrorCard } from "#/components/dashboard/query-error-card";
 import { StatusBadge } from "#/components/dashboard/status-badge";
 import { useTRPC } from "#/integrations/trpc/react";
 import { downloadCsv } from "#/lib/csv";
@@ -36,7 +36,7 @@ export const Route = createFileRoute("/schedule")({
 	validateSearch: scheduleSearchSchema,
 	loaderDeps: ({ search: { filter, scope, day } }) => ({ filter, scope, day }),
 	loader: async ({ context, deps }) => {
-		await context.queryClient.ensureQueryData(
+		await context.queryClient.prefetchQuery(
 			context.trpc.dashboard.schedule.queryOptions({
 				filter: deps.filter,
 				scopeFilter: deps.scope,
@@ -72,28 +72,23 @@ function startHourBucket(startTime: string): string {
 }
 
 function SchedulePage() {
-	const { filter = "all", scope, day = "Wednesday" } = Route.useSearch();
+	const { filter = "all", scope, day } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const trpc = useTRPC();
-	const { effectiveRole, isAuthenticated } = useDashboardAuth();
-
-	const previewRole =
-		isAuthenticated || effectiveRole === "academic" ? undefined : effectiveRole;
 
 	const queryResult = useQuery({
 		...trpc.dashboard.schedule.queryOptions({
 			filter,
 			scopeFilter: scope,
 			day,
-			previewRole,
 		}),
 		placeholderData: keepPreviousData,
 	});
-	const schedule = queryResult.data?.data;
+	const schedule = queryResult.data;
 
 	const updateSearch = (
 		nextFilter: typeof filter,
-		nextDay: string,
+		nextDay: string | undefined = day,
 		nextScope: string | undefined = scope,
 	) => {
 		void navigate({
@@ -101,11 +96,22 @@ function SchedulePage() {
 			search: {
 				filter: nextFilter === "all" ? undefined : nextFilter,
 				scope: nextScope,
-				day: nextDay === "Wednesday" ? undefined : nextDay,
+				day: nextDay,
 			},
 			replace: true,
 		});
 	};
+
+	if (queryResult.isError) {
+		return (
+			<QueryErrorCard
+				title="Unable to load schedule"
+				error={queryResult.error}
+				redirectPath="/schedule"
+				onRetry={() => void queryResult.refetch()}
+			/>
+		);
+	}
 
 	if (!schedule) {
 		return (

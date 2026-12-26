@@ -1094,6 +1094,7 @@ for (const code of FACULTY_CODES) {
 			studentId: `STU-${code}-${String(idx + 1).padStart(3, "0")}`,
 			name: student.name,
 			department: faculty.name,
+			facultyId: faculty.id,
 			photoUrl: student.photoUrl ?? null,
 		});
 	});
@@ -1107,6 +1108,7 @@ const insertedStudents = await db
 		set: {
 			name: sql`excluded.name`,
 			department: sql`excluded.department`,
+			facultyId: sql`excluded.faculty_id`,
 			photoUrl: sql`excluded.photo_url`,
 		},
 	})

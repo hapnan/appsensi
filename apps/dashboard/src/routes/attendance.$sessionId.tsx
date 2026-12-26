@@ -29,7 +29,7 @@ import {
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { useDashboardAuth } from "#/components/auth/dashboard-auth";
+import { QueryErrorCard } from "#/components/dashboard/query-error-card";
 import { SessionHistogram } from "#/components/dashboard/session-histogram";
 import { StatusBadge } from "#/components/dashboard/status-badge";
 import { useTRPC } from "#/integrations/trpc/react";
@@ -43,7 +43,7 @@ export const Route = createFileRoute("/attendance/$sessionId")({
 	validateSearch: sessionLogSearchSchema,
 	loaderDeps: ({ search: { date } }) => ({ date }),
 	loader: async ({ context, params, deps }) => {
-		await context.queryClient.ensureQueryData(
+		await context.queryClient.prefetchQuery(
 			context.trpc.dashboard.sessionLog.queryOptions({
 				sessionId: params.sessionId,
 				date: deps.date,
@@ -56,7 +56,7 @@ export const Route = createFileRoute("/attendance/$sessionId")({
 	component: SessionLogPage,
 });
 
-type LedgerStatusFilter = "all" | "present" | "late" | "absent";
+type LedgerStatusFilter = "all" | "present" | "late" | "excused" | "absent";
 
 const LEDGER_STATUS_FILTERS: ReadonlyArray<{
 	label: string;
@@ -65,6 +65,7 @@ const LEDGER_STATUS_FILTERS: ReadonlyArray<{
 	{ label: "All", value: "all" },
 	{ label: "Present", value: "present" },
 	{ label: "Late", value: "late" },
+	{ label: "Excused", value: "excused" },
 	{ label: "Absent", value: "absent" },
 ];
 
@@ -73,29 +74,24 @@ function SessionLogPage() {
 	const { date } = Route.useSearch();
 	const trpc = useTRPC();
 	const queryClient = useQueryClient();
-	const { effectiveRole, isAuthenticated } = useDashboardAuth();
-
-	const previewRole =
-		isAuthenticated || effectiveRole === "academic" ? undefined : effectiveRole;
 
 	const queryResult = useQuery({
 		...trpc.dashboard.sessionLog.queryOptions({
 			sessionId,
 			date,
-			previewRole,
 		}),
 		placeholderData: keepPreviousData,
 	});
-	const session = queryResult.data?.data;
+	const session = queryResult.data;
 
 	const [search, setSearch] = useState("");
 	const [statusFilter, setStatusFilter] = useState<LedgerStatusFilter>("all");
 	const [inspected, setInspected] = useState<SessionLedgerStudent | null>(null);
 
-	const markPresent = useMutation({
+	const markAttendance = useMutation({
 		...trpc.lecturer.markAttendance.mutationOptions(),
-		onSuccess: () => {
-			toast.success("Marked student present");
+		onSuccess: (_data, variables) => {
+			toast.success(`Marked student ${variables.status ?? "present"}`);
 			void queryClient.invalidateQueries({
 				queryKey: trpc.dashboard.pathKey(),
 			});
@@ -137,6 +133,18 @@ function SessionLogPage() {
 			);
 		});
 	}, [session?.students, search, statusFilter]);
+
+	if (queryResult.isError) {
+		return (
+			<QueryErrorCard
+				title="Unable to load session log"
+				error={queryResult.error}
+				redirectPath="/attendance"
+				backLink={{ to: "/attendance", label: "Back to Attendance" }}
+				onRetry={() => void queryResult.refetch()}
+			/>
+		);
+	}
 
 	if (!session) {
 		return (
@@ -479,9 +487,11 @@ function SessionLogPage() {
 														"flex size-8 shrink-0 items-center justify-center rounded-full border font-mono font-semibold text-[11px]",
 														student.status === "late"
 															? "bg-warning-soft text-warning"
-															: student.status === "absent"
-																? "bg-danger-soft text-danger"
-																: "bg-primary-soft text-primary",
+															: student.status === "excused"
+																? "bg-tertiary-fixed/50 text-tertiary"
+																: student.status === "absent"
+																	? "bg-danger-soft text-danger"
+																	: "bg-primary-soft text-primary",
 													)}
 												>
 													{student.initials}
@@ -519,12 +529,65 @@ function SessionLogPage() {
 														? "success"
 														: student.status === "late"
 															? "warning"
-															: "danger"
+															: student.status === "excused"
+																? "tertiary"
+																: "danger"
 												}
 												label={student.statusLabel}
 											/>
 											{session.canMarkAttendance &&
-												(student.status === "present" ? (
+												(student.status === "absent" ? (
+													<div className="flex flex-wrap items-center gap-1">
+														<Button
+															type="button"
+															size="xs"
+															disabled={markAttendance.isPending}
+															onClick={() =>
+																markAttendance.mutate({
+																	scheduleId: session.sessionId,
+																	studentId: student.studentUuid,
+																	date: activeDate,
+																	status: "present",
+																})
+															}
+														>
+															<Check data-icon="inline-start" />
+															Mark Present
+														</Button>
+														<Button
+															type="button"
+															variant="outline"
+															size="xs"
+															disabled={markAttendance.isPending}
+															onClick={() =>
+																markAttendance.mutate({
+																	scheduleId: session.sessionId,
+																	studentId: student.studentUuid,
+																	date: activeDate,
+																	status: "late",
+																})
+															}
+														>
+															Late
+														</Button>
+														<Button
+															type="button"
+															variant="outline"
+															size="xs"
+															disabled={markAttendance.isPending}
+															onClick={() =>
+																markAttendance.mutate({
+																	scheduleId: session.sessionId,
+																	studentId: student.studentUuid,
+																	date: activeDate,
+																	status: "excused",
+																})
+															}
+														>
+															Excused
+														</Button>
+													</div>
+												) : (
 													<Button
 														type="button"
 														variant="outline"
@@ -540,22 +603,6 @@ function SessionLogPage() {
 													>
 														<Undo2 data-icon="inline-start" />
 														Undo
-													</Button>
-												) : (
-													<Button
-														type="button"
-														size="xs"
-														disabled={markPresent.isPending}
-														onClick={() =>
-															markPresent.mutate({
-																scheduleId: session.sessionId,
-																studentId: student.studentUuid,
-																date: activeDate,
-															})
-														}
-													>
-														<Check data-icon="inline-start" />
-														Mark Present
 													</Button>
 												))}
 											<Button

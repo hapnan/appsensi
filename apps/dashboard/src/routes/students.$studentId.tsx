@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useDashboardAuth } from "#/components/auth/dashboard-auth";
+import { QueryErrorCard } from "#/components/dashboard/query-error-card";
 import { StatTile } from "#/components/dashboard/stat-tile";
 import { StatusBadge } from "#/components/dashboard/status-badge";
 import { useTRPC } from "#/integrations/trpc/react";
@@ -38,7 +38,7 @@ import { downloadCsv } from "#/lib/csv";
 
 export const Route = createFileRoute("/students/$studentId")({
 	loader: async ({ context, params }) => {
-		await context.queryClient.ensureQueryData(
+		await context.queryClient.prefetchQuery(
 			context.trpc.dashboard.studentProfile.queryOptions({
 				studentId: params.studentId,
 			}),
@@ -53,19 +53,27 @@ export const Route = createFileRoute("/students/$studentId")({
 function StudentProfilePage() {
 	const { studentId } = Route.useParams();
 	const trpc = useTRPC();
-	const { effectiveRole, isAuthenticated } = useDashboardAuth();
-	const previewRole =
-		isAuthenticated || effectiveRole === "academic" ? undefined : effectiveRole;
 
 	const queryResult = useQuery({
 		...trpc.dashboard.studentProfile.queryOptions({
 			studentId,
-			previewRole,
 		}),
 		placeholderData: keepPreviousData,
 	});
-	const profile = queryResult.data?.data;
+	const profile = queryResult.data;
 	const [pinging, setPinging] = useState(false);
+
+	if (queryResult.isError) {
+		return (
+			<QueryErrorCard
+				title="Unable to load student profile"
+				error={queryResult.error}
+				redirectPath="/students"
+				backLink={{ to: "/students", label: "Back to Students" }}
+				onRetry={() => void queryResult.refetch()}
+			/>
+		);
+	}
 
 	if (!profile) {
 		return (
@@ -482,9 +490,11 @@ function StudentProfilePage() {
 												tone={
 													entry.status === "present"
 														? "success"
-														: entry.status === "absent"
-															? "danger"
-															: "warning"
+														: entry.status === "excused"
+															? "tertiary"
+															: entry.status === "absent"
+																? "danger"
+																: "warning"
 												}
 												showDot={false}
 												label={entry.statusLabel}

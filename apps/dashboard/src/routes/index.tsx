@@ -4,8 +4,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { z } from "zod";
-import { useDashboardAuth } from "#/components/auth/dashboard-auth";
 import { HourlyChart } from "#/components/dashboard/hourly-chart";
+import { QueryErrorCard } from "#/components/dashboard/query-error-card";
 import { StatTile } from "#/components/dashboard/stat-tile";
 import { useTRPC } from "#/integrations/trpc/react";
 
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/")({
 	validateSearch: overviewSearchSchema,
 	loaderDeps: ({ search: { filter } }) => ({ filter }),
 	loader: async ({ context, deps }) => {
-		await context.queryClient.ensureQueryData(
+		await context.queryClient.prefetchQuery(
 			context.trpc.dashboard.overview.queryOptions({ filter: deps.filter }),
 		);
 	},
@@ -31,16 +31,12 @@ function OverviewPage() {
 	const { filter } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const trpc = useTRPC();
-	const { effectiveRole, isAuthenticated } = useDashboardAuth();
-
-	const previewRole =
-		isAuthenticated || effectiveRole === "academic" ? undefined : effectiveRole;
 
 	const query = useQuery({
-		...trpc.dashboard.overview.queryOptions({ filter, previewRole }),
+		...trpc.dashboard.overview.queryOptions({ filter }),
 		placeholderData: keepPreviousData,
 	});
-	const overview = query.data?.data;
+	const overview = query.data;
 
 	const selectFilter = (nextFilter: string | undefined) => {
 		void navigate({
@@ -49,6 +45,17 @@ function OverviewPage() {
 			replace: true,
 		});
 	};
+
+	if (query.isError) {
+		return (
+			<QueryErrorCard
+				title="Unable to load overview telemetry"
+				error={query.error}
+				redirectPath="/"
+				onRetry={() => void query.refetch()}
+			/>
+		);
+	}
 
 	if (!overview) {
 		return (

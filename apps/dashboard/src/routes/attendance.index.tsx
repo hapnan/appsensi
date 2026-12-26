@@ -36,7 +36,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { useDashboardAuth } from "#/components/auth/dashboard-auth";
+import { QueryErrorCard } from "#/components/dashboard/query-error-card";
 import { StatusBadge } from "#/components/dashboard/status-badge";
 import { useTRPC } from "#/integrations/trpc/react";
 import { downloadCsv } from "#/lib/csv";
@@ -67,7 +67,7 @@ export const Route = createFileRoute("/attendance/")({
 		page,
 	}),
 	loader: async ({ context, deps }) => {
-		await context.queryClient.ensureQueryData(
+		await context.queryClient.prefetchQuery(
 			context.trpc.dashboard.attendanceHub.queryOptions({
 				query: deps.q,
 				date: deps.date,
@@ -99,7 +99,6 @@ function AttendanceLogHubPage() {
 	const { q = "", date, status = "all", scope, page = 1 } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const trpc = useTRPC();
-	const { effectiveRole, isAuthenticated } = useDashboardAuth();
 	const searchRef = useRef<HTMLInputElement>(null);
 	const [draftQuery, setDraftQuery] = useState(q);
 	const [calendarOpen, setCalendarOpen] = useState(false);
@@ -119,9 +118,6 @@ function AttendanceLogHubPage() {
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, []);
 
-	const previewRole =
-		isAuthenticated || effectiveRole === "academic" ? undefined : effectiveRole;
-
 	const queryResult = useQuery({
 		...trpc.dashboard.attendanceHub.queryOptions({
 			query: q || undefined,
@@ -130,11 +126,10 @@ function AttendanceLogHubPage() {
 			scopeFilter: scope,
 			page,
 			pageSize: 8,
-			previewRole,
 		}),
 		placeholderData: keepPreviousData,
 	});
-	const hub = queryResult.data?.data;
+	const hub = queryResult.data;
 
 	const updateSearch = (next: {
 		q?: string;
@@ -170,6 +165,17 @@ function AttendanceLogHubPage() {
 			replace: true,
 		});
 	};
+
+	if (queryResult.isError) {
+		return (
+			<QueryErrorCard
+				title="Unable to load attendance logs"
+				error={queryResult.error}
+				redirectPath="/attendance"
+				onRetry={() => void queryResult.refetch()}
+			/>
+		);
+	}
 
 	if (!hub) {
 		return (

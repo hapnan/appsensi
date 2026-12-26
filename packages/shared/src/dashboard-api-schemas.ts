@@ -36,6 +36,26 @@ export const loginFinishResponseSchema = z.looseObject({
 });
 export type LoginFinishResponse = z.output<typeof loginFinishResponseSchema>;
 
+export const logoutResponseSchema = z.looseObject({
+	status: z.string().optional(),
+	message: z.string().optional(),
+	loggedOut: z.boolean().optional(),
+	revoked: z.boolean().optional(),
+});
+export type LogoutResponse = z.output<typeof logoutResponseSchema>;
+
+export const manualAttendanceStatusSchema = z.enum([
+	"present",
+	"late",
+	"excused",
+]);
+export type ManualAttendanceStatus = z.output<
+	typeof manualAttendanceStatusSchema
+>;
+
+export const sessionTypeSchema = z.enum(["lecture", "lab", "seminar"]);
+export type SessionType = z.output<typeof sessionTypeSchema>;
+
 // --- Public Registration Directory (Academic campus students view) ---
 export const publicRegistrationStudentSchema = z.looseObject({
 	id: z.string(),
@@ -130,6 +150,7 @@ export const academicScheduleSchema = z.looseObject({
 	room_id: z.string().nullish(),
 	lecturer_id: z.string().nullish(),
 	section: z.string().nullish(),
+	session_type: sessionTypeSchema.nullish(),
 	instructor: z.string().nullish(),
 	day_of_week: z.string().nullish(),
 	start_time: z.string().nullish(),
@@ -195,6 +216,7 @@ export const academicScheduleInputSchema = z.object({
 	roomId: z.uuid("Enter a valid room UUID"),
 	lecturerId: z.string().trim().optional(),
 	section: z.string().trim().min(1, "Section is required"),
+	sessionType: sessionTypeSchema.optional(),
 	instructor: z.string().trim().optional(),
 	dayOfWeek: z.string().trim().min(1, "Day of week is required"),
 	startTime: z.string().trim().min(1, "Start time is required"),
@@ -389,6 +411,9 @@ export const lecturerMarkAttendanceResultSchema = z.looseObject({
 	studentId: z.string(),
 	sessionDate: z.string(),
 	checkedInAt: z.string(),
+	status: manualAttendanceStatusSchema.optional(),
+	verificationMethod: z.string().optional(),
+	recordedByUserId: z.string().nullish(),
 });
 export type LecturerMarkAttendanceResult = z.output<
 	typeof lecturerMarkAttendanceResultSchema

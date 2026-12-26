@@ -3,6 +3,7 @@ import {
 	bigint,
 	boolean,
 	bytea,
+	check,
 	date,
 	index,
 	integer,
@@ -26,6 +27,30 @@ export const users = pgTable("users", {
 		() => new Date(),
 	),
 });
+
+/** Persistent dashboard session tokens stored as SHA-256 hashes */
+export const userSessions = pgTable(
+	"user_sessions",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		userId: uuid("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		tokenHash: text("token_hash").notNull().unique(),
+		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+		revokedAt: timestamp("revoked_at", { withTimezone: true }),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(t) => [
+		uniqueIndex("user_sessions_token_hash_idx").on(t.tokenHash),
+		index("user_sessions_user_idx").on(t.userId),
+		index("user_sessions_active_token_idx")
+			.on(t.tokenHash)
+			.where(sql`${t.revokedAt} IS NULL`),
+	],
+);
 
 export const webAuthnUser = pgTable(
 	"webauthn_users",
@@ -63,7 +88,7 @@ export const credentials = pgTable(
 		transport: text("transport").notNull(),
 		signCount: bigint("sign_count", { mode: "number" }).notNull().default(0),
 		cloneWarning: boolean("clone_warning").notNull().default(false),
-		attatchment: text("attachment").notNull(),
+		attachment: text("attachment").notNull(),
 		flags: bytea("flags"),
 		presence: boolean("presence").notNull().default(false),
 		verified: boolean("verified").notNull().default(false),
@@ -108,25 +133,6 @@ export const rooms = pgTable(
 	(t) => [index("rooms_building_idx").on(t.buildingId)],
 );
 
-/** Students that can check in. */
-export const students = pgTable(
-	"students",
-	{
-		id: uuid("id").defaultRandom().primaryKey(),
-		studentId: text("student_id").notNull().unique(), // e.g. "STU-882194"
-		name: text("name").notNull(),
-		department: text("department"),
-		photoUrl: text("photo_url"),
-		userId: uuid("user_id").references(() => users.id, {
-			onDelete: "set null",
-		}),
-		createdAt: timestamp("created_at", { withTimezone: true })
-			.defaultNow()
-			.notNull(),
-	},
-	(t) => [index("students_user_idx").on(t.userId)],
-);
-
 /** Academic Faculties / Units */
 export const faculties = pgTable(
 	"faculties",
@@ -142,6 +148,86 @@ export const faculties = pgTable(
 			.notNull(),
 	},
 	(t) => [index("faculties_building_idx").on(t.buildingId)],
+);
+
+/** Students that can check in. */
+export const students = pgTable(
+	"students",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		studentId: text("student_id").notNull().unique(), // e.g. "STU-882194"
+		name: text("name").notNull(),
+		department: text("department"),
+		facultyId: uuid("faculty_id").references(() => faculties.id, {
+			onDelete: "set null",
+		}),
+		photoUrl: text("photo_url"),
+		userId: uuid("user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(t) => [
+		index("students_faculty_idx").on(t.facultyId),
+		index("students_user_idx").on(t.userId),
+	],
+);
+
+/** Lecturers linked to faculties and optional user accounts */
+export const lecturers = pgTable(
+	"lecturers",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		lecturerId: text("lecturer_id").notNull().unique(),
+		name: text("name").notNull(),
+		department: text("department"),
+		facultyId: uuid("faculty_id").references(() => faculties.id, {
+			onDelete: "set null",
+		}),
+		photoUrl: text("photo_url"),
+		userId: uuid("user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(t) => [
+		index("lecturers_faculty_idx").on(t.facultyId),
+		index("lecturers_user_idx").on(t.userId),
+	],
+);
+
+/** Campus employees scoped by job role and faculty */
+export const employees = pgTable(
+	"employees",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		employeeId: text("employee_id").notNull().unique(),
+		name: text("name").notNull(),
+		department: text("department"),
+		jobRole: text("job_role").notNull(),
+		facultyId: uuid("faculty_id").references(() => faculties.id, {
+			onDelete: "set null",
+		}),
+		photoUrl: text("photo_url"),
+		userId: uuid("user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(t) => [
+		index("employees_faculty_idx").on(t.facultyId),
+		index("employees_user_idx").on(t.userId),
+		check(
+			"employees_student_affairs_faculty_chk",
+			sql`${t.jobRole} <> 'student_affairs' OR ${t.facultyId} IS NOT NULL`,
+		),
+	],
 );
 
 /** Course Offerings by Faculty */
@@ -172,7 +258,11 @@ export const classSchedules = pgTable(
 			onDelete: "cascade",
 		}),
 		roomId: uuid("room_id").references(() => rooms.id, { onDelete: "cascade" }),
+		lecturerId: uuid("lecturer_id").references(() => lecturers.id, {
+			onDelete: "set null",
+		}),
 		section: text("section").default("A"), // e.g. "A", "B", "01"
+		sessionType: text("session_type").notNull().default("lecture"),
 		instructor: text("instructor"),
 		dayOfWeek: text("day_of_week"), // "Monday", "Tuesday", etc.
 		startTime: text("start_time"), // "09:00"
@@ -191,7 +281,45 @@ export const classSchedules = pgTable(
 		),
 		index("class_schedules_course_idx").on(t.courseId),
 		index("class_schedules_room_idx").on(t.roomId),
+		index("class_schedules_lecturer_idx").on(t.lecturerId),
 		index("class_schedules_day_room_idx").on(t.roomId, t.dayOfWeek),
+		check(
+			"class_schedules_session_type_chk",
+			sql`${t.sessionType} IN ('lecture', 'lab', 'seminar')`,
+		),
+	],
+);
+
+/** Concrete per-date class session records */
+export const classSessions = pgTable(
+	"class_sessions",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		classScheduleId: uuid("class_schedule_id")
+			.notNull()
+			.references(() => classSchedules.id, { onDelete: "cascade" }),
+		sessionDate: date("session_date", { mode: "string" }).notNull(),
+		startedAt: timestamp("started_at", { withTimezone: true }),
+		graceMinutes: integer("grace_minutes").notNull().default(10),
+		status: text("status").notNull().default("scheduled"),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(t) => [
+		uniqueIndex("class_sessions_schedule_date_idx").on(
+			t.classScheduleId,
+			t.sessionDate,
+		),
+		index("class_sessions_schedule_date_status_idx").on(
+			t.classScheduleId,
+			t.sessionDate,
+			t.status,
+		),
+		check(
+			"class_sessions_status_chk",
+			sql`${t.status} IN ('scheduled', 'active', 'completed', 'cancelled')`,
+		),
 	],
 );
 
@@ -239,6 +367,18 @@ export const attendance = pgTable(
 		checkedInAt: timestamp("checked_in_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),
+		status: text("status").notNull().default("present"),
+		lateMinutes: integer("late_minutes"),
+		verificationMethod: text("verification_method")
+			.notNull()
+			.default("webauthn"),
+		recordedByUserId: uuid("recorded_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		credentialId: uuid("credential_id").references(() => credentials.id, {
+			onDelete: "set null",
+		}),
+		signCountAtCheckin: bigint("sign_count_at_checkin", { mode: "number" }),
 	},
 	(t) => [
 		uniqueIndex("attendance_student_room_day_idx").on(
@@ -248,16 +388,30 @@ export const attendance = pgTable(
 		),
 		index("attendance_room_day_idx").on(t.roomId, t.sessionDate),
 		index("attendance_class_schedule_idx").on(t.classScheduleId),
+		index("attendance_date_schedule_idx").on(t.sessionDate, t.classScheduleId),
+		index("attendance_student_date_idx").on(t.studentId, t.sessionDate),
+		check(
+			"attendance_status_chk",
+			sql`${t.status} IN ('present', 'late', 'excused')`,
+		),
+		check(
+			"attendance_verification_method_chk",
+			sql`${t.verificationMethod} IN ('webauthn', 'manual')`,
+		),
 	],
 );
 
 export type Building = typeof buildings.$inferSelect;
 export type Room = typeof rooms.$inferSelect;
 export type Student = typeof students.$inferSelect;
+export type Lecturer = typeof lecturers.$inferSelect;
+export type Employee = typeof employees.$inferSelect;
 export type Faculty = typeof faculties.$inferSelect;
 export type Course = typeof courses.$inferSelect;
 export type ClassSchedule = typeof classSchedules.$inferSelect;
+export type ClassSession = typeof classSessions.$inferSelect;
 export type StudentSchedule = typeof studentSchedules.$inferSelect;
 export type Attendance = typeof attendance.$inferSelect;
 export type User = typeof users.$inferSelect;
+export type UserSession = typeof userSessions.$inferSelect;
 export type Credential = typeof credentials.$inferSelect;

@@ -2,35 +2,27 @@ import {
 	dashboardUserContextSchema,
 	lecturerDeleteAttendanceResultSchema,
 	lecturerMarkAttendanceResultSchema,
+	logoutResponseSchema,
+	manualAttendanceStatusSchema,
 	pingResponseSchema,
 } from "@appsensi/shared/dashboard-api-schemas";
 import {
-	dashboardAttendanceHubResponseSchema,
-	dashboardOverviewResponseSchema,
-	dashboardScheduleResponseSchema,
-	dashboardSessionLogResponseSchema,
-	dashboardStudentProfileResponseSchema,
-	dashboardStudentsListResponseSchema,
-	dashboardViewRoleSchema,
+	dashboardAttendanceHubSchema,
+	dashboardOverviewSchema,
+	dashboardScheduleSchema,
+	dashboardSessionLogSchema,
+	dashboardStudentProfileSchema,
+	dashboardStudentsListSchema,
 } from "@appsensi/shared/dashboard-schemas";
 import { sessionDateSchema } from "@appsensi/shared/date";
 import { fetchAppsensiServer } from "@appsensi/shared/server-client";
 import { TRPCError, type TRPCRouterRecord } from "@trpc/server";
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "./init";
-import {
-	loadAttendanceHubData,
-	loadOverviewData,
-	loadScheduleData,
-	loadSessionLogData,
-	loadStudentProfileData,
-	loadStudentsData,
-} from "./live-adapter";
 
 const overviewInputSchema = z
 	.object({
 		filter: z.string().optional(),
-		previewRole: dashboardViewRoleSchema.optional(),
 	})
 	.optional();
 
@@ -39,7 +31,6 @@ const scheduleInputSchema = z
 		filter: z.enum(["all", "labs", "flagged"]).optional(),
 		scopeFilter: z.string().optional(),
 		day: z.string().optional(),
-		previewRole: dashboardViewRoleSchema.optional(),
 	})
 	.optional();
 
@@ -53,14 +44,12 @@ const attendanceHubInputSchema = z
 		scopeFilter: z.string().optional(),
 		page: z.number().int().positive().optional(),
 		pageSize: z.number().int().positive().max(25).optional(),
-		previewRole: dashboardViewRoleSchema.optional(),
 	})
 	.optional();
 
 const sessionLogInputSchema = z.object({
 	sessionId: z.string().min(1),
 	date: sessionDateSchema.optional(),
-	previewRole: dashboardViewRoleSchema.optional(),
 });
 
 const studentsInputSchema = z
@@ -68,89 +57,108 @@ const studentsInputSchema = z
 		query: z.string().optional(),
 		filter: z.string().optional(),
 		passkey: z.enum(["all", "registered", "pending"]).optional(),
-		previewRole: dashboardViewRoleSchema.optional(),
 	})
 	.optional();
 
 const studentProfileInputSchema = z.object({
 	studentId: z.string().min(1),
-	previewRole: dashboardViewRoleSchema.optional(),
 });
 
 const dashboardRouter = {
-	overview: publicProcedure
+	overview: protectedProcedure
 		.input(overviewInputSchema)
-		.output(dashboardOverviewResponseSchema)
+		.output(dashboardOverviewSchema)
 		.query(({ ctx, input }) =>
-			loadOverviewData({
+			fetchAppsensiServer({
+				path: "/dashboard/overview",
+				query: { filter: input?.filter?.trim() || undefined },
 				sessionToken: ctx.sessionToken,
-				previewRole: input?.previewRole,
-				filter: input?.filter,
+				schema: dashboardOverviewSchema,
+				fallbackError: "Failed to load dashboard overview",
 			}),
 		),
 
-	schedule: publicProcedure
+	schedule: protectedProcedure
 		.input(scheduleInputSchema)
-		.output(dashboardScheduleResponseSchema)
+		.output(dashboardScheduleSchema)
 		.query(({ ctx, input }) =>
-			loadScheduleData({
+			fetchAppsensiServer({
+				path: "/dashboard/schedule",
+				query: {
+					filter:
+						input?.filter && input.filter !== "all" ? input.filter : undefined,
+					scope: input?.scopeFilter?.trim() || undefined,
+					day: input?.day?.trim() || undefined,
+				},
 				sessionToken: ctx.sessionToken,
-				previewRole: input?.previewRole,
-				scopeFilter: input?.scopeFilter,
-				filter: input?.filter,
-				day: input?.day,
+				schema: dashboardScheduleSchema,
+				fallbackError: "Failed to load schedule",
 			}),
 		),
 
-	attendanceHub: publicProcedure
+	attendanceHub: protectedProcedure
 		.input(attendanceHubInputSchema)
-		.output(dashboardAttendanceHubResponseSchema)
+		.output(dashboardAttendanceHubSchema)
 		.query(({ ctx, input }) =>
-			loadAttendanceHubData({
+			fetchAppsensiServer({
+				path: "/dashboard/attendance-hub",
+				query: {
+					query: input?.query?.trim() || undefined,
+					date: input?.date?.trim() || undefined,
+					status:
+						input?.status && input.status !== "all" ? input.status : undefined,
+					scope: input?.scopeFilter?.trim() || undefined,
+					page: input?.page ? String(input.page) : undefined,
+					pageSize: input?.pageSize ? String(input.pageSize) : undefined,
+				},
 				sessionToken: ctx.sessionToken,
-				previewRole: input?.previewRole,
-				scopeFilter: input?.scopeFilter,
-				query: input?.query,
-				date: input?.date,
-				status: input?.status,
-				page: input?.page,
-				pageSize: input?.pageSize,
+				schema: dashboardAttendanceHubSchema,
+				fallbackError: "Failed to load attendance hub",
 			}),
 		),
 
-	sessionLog: publicProcedure
+	sessionLog: protectedProcedure
 		.input(sessionLogInputSchema)
-		.output(dashboardSessionLogResponseSchema)
+		.output(dashboardSessionLogSchema)
 		.query(({ ctx, input }) =>
-			loadSessionLogData({
+			fetchAppsensiServer({
+				path: `/dashboard/sessions/${encodeURIComponent(input.sessionId)}`,
+				query: { date: input.date?.trim() || undefined },
 				sessionToken: ctx.sessionToken,
-				previewRole: input.previewRole,
-				sessionId: input.sessionId,
-				date: input.date,
+				schema: dashboardSessionLogSchema,
+				fallbackError: "Failed to load session log",
 			}),
 		),
 
-	students: publicProcedure
+	students: protectedProcedure
 		.input(studentsInputSchema)
-		.output(dashboardStudentsListResponseSchema)
+		.output(dashboardStudentsListSchema)
 		.query(({ ctx, input }) =>
-			loadStudentsData({
+			fetchAppsensiServer({
+				path: "/dashboard/students",
+				query: {
+					query: input?.query?.trim() || undefined,
+					filter: input?.filter?.trim() || undefined,
+					passkey:
+						input?.passkey && input.passkey !== "all"
+							? input.passkey
+							: undefined,
+				},
 				sessionToken: ctx.sessionToken,
-				previewRole: input?.previewRole,
-				filter: input?.filter,
-				query: input?.query,
-				passkey: input?.passkey,
+				schema: dashboardStudentsListSchema,
+				fallbackError: "Failed to load students directory",
 			}),
 		),
 
-	studentProfile: publicProcedure
+	studentProfile: protectedProcedure
 		.input(studentProfileInputSchema)
-		.output(dashboardStudentProfileResponseSchema)
+		.output(dashboardStudentProfileSchema)
 		.query(({ ctx, input }) =>
-			loadStudentProfileData({
+			fetchAppsensiServer({
+				path: `/dashboard/students/${encodeURIComponent(input.studentId)}`,
 				sessionToken: ctx.sessionToken,
-				previewRole: input.previewRole,
-				studentId: input.studentId,
+				schema: dashboardStudentProfileSchema,
+				fallbackError: "Failed to load student profile",
 			}),
 		),
 } satisfies TRPCRouterRecord;
@@ -194,6 +202,33 @@ const authRouter = {
 				throw error;
 			}
 		}),
+
+	logout: publicProcedure
+		.output(z.object({ revoked: z.boolean() }))
+		.mutation(async ({ ctx }) => {
+			if (!ctx.sessionToken) return { revoked: false };
+			try {
+				await fetchAppsensiServer({
+					method: "POST",
+					path: "/logout",
+					sessionToken: ctx.sessionToken,
+					schema: logoutResponseSchema,
+					fallbackError: "Failed to sign out",
+				});
+				return { revoked: true };
+			} catch (error) {
+				if (
+					error instanceof TRPCError &&
+					(error.code === "UNAUTHORIZED" ||
+						error.code === "NOT_FOUND" ||
+						(error.code === "INTERNAL_SERVER_ERROR" &&
+							error.message.startsWith("Cannot reach appsensi-server")))
+				) {
+					return { revoked: false };
+				}
+				throw error;
+			}
+		}),
 } satisfies TRPCRouterRecord;
 
 const lecturerRouter = {
@@ -203,6 +238,7 @@ const lecturerRouter = {
 				scheduleId: z.string().min(1),
 				studentId: z.string().min(1),
 				date: sessionDateSchema.optional(),
+				status: manualAttendanceStatusSchema.optional(),
 			}),
 		)
 		.output(lecturerMarkAttendanceResultSchema)
@@ -213,6 +249,7 @@ const lecturerRouter = {
 				body: {
 					studentId: input.studentId,
 					...(input.date ? { date: input.date } : {}),
+					...(input.status ? { status: input.status } : {}),
 				},
 				sessionToken: ctx.sessionToken,
 				schema: lecturerMarkAttendanceResultSchema,

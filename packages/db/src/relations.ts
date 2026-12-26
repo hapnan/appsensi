@@ -3,12 +3,16 @@ import {
 	attendance,
 	buildings,
 	classSchedules,
+	classSessions,
 	courses,
 	credentials,
+	employees,
 	faculties,
+	lecturers,
 	rooms,
 	studentSchedules,
 	students,
+	userSessions,
 	users,
 	webAuthnUser,
 } from "./schema.ts";
@@ -16,22 +20,39 @@ import {
 export const relations = defineRelations(
 	{
 		users,
+		userSessions,
 		webAuthnUser,
 		credentials,
 		buildings,
 		rooms,
 		students,
+		lecturers,
+		employees,
 		faculties,
 		courses,
 		classSchedules,
+		classSessions,
 		studentSchedules,
 		attendance,
 	},
 	(r) => ({
 		users: {
+			userSessions: r.many.userSessions(),
 			webAuthnUsers: r.many.webAuthnUser(),
 			credentials: r.many.credentials(),
 			students: r.many.students(),
+			lecturers: r.many.lecturers(),
+			employees: r.many.employees(),
+			recordedAttendances: r.many.attendance({
+				from: r.users.id,
+				to: r.attendance.recordedByUserId,
+			}),
+		},
+		userSessions: {
+			users: r.one.users({
+				from: r.userSessions.userId,
+				to: r.users.id,
+			}),
 		},
 		webAuthnUser: {
 			users: r.one.users({
@@ -43,6 +64,10 @@ export const relations = defineRelations(
 			users: r.one.users({
 				from: r.credentials.userId,
 				to: r.users.id,
+			}),
+			attendances: r.many.attendance({
+				from: r.credentials.id,
+				to: r.attendance.credentialId,
 			}),
 		},
 		buildings: {
@@ -62,6 +87,10 @@ export const relations = defineRelations(
 			}),
 		},
 		students: {
+			faculties: r.one.faculties({
+				from: r.students.facultyId,
+				to: r.faculties.id,
+			}),
 			users: r.one.users({
 				from: r.students.userId,
 				to: r.users.id,
@@ -69,12 +98,36 @@ export const relations = defineRelations(
 			studentSchedules: r.many.studentSchedules(),
 			attendance: r.many.attendance(),
 		},
+		lecturers: {
+			faculties: r.one.faculties({
+				from: r.lecturers.facultyId,
+				to: r.faculties.id,
+			}),
+			users: r.one.users({
+				from: r.lecturers.userId,
+				to: r.users.id,
+			}),
+			classSchedules: r.many.classSchedules(),
+		},
+		employees: {
+			faculties: r.one.faculties({
+				from: r.employees.facultyId,
+				to: r.faculties.id,
+			}),
+			users: r.one.users({
+				from: r.employees.userId,
+				to: r.users.id,
+			}),
+		},
 		faculties: {
 			buildings: r.one.buildings({
 				from: r.faculties.buildingId,
 				to: r.buildings.id,
 			}),
 			courses: r.many.courses(),
+			students: r.many.students(),
+			lecturers: r.many.lecturers(),
+			employees: r.many.employees(),
 		},
 		courses: {
 			faculties: r.one.faculties({
@@ -96,8 +149,19 @@ export const relations = defineRelations(
 				from: r.classSchedules.roomId,
 				to: r.rooms.id,
 			}),
+			lecturers: r.one.lecturers({
+				from: r.classSchedules.lecturerId,
+				to: r.lecturers.id,
+			}),
+			classSessions: r.many.classSessions(),
 			studentSchedules: r.many.studentSchedules(),
 			attendance: r.many.attendance(),
+		},
+		classSessions: {
+			classSchedules: r.one.classSchedules({
+				from: r.classSessions.classScheduleId,
+				to: r.classSchedules.id,
+			}),
 		},
 		studentSchedules: {
 			students: r.one.students({
@@ -121,6 +185,14 @@ export const relations = defineRelations(
 			classSchedules: r.one.classSchedules({
 				from: r.attendance.classScheduleId,
 				to: r.classSchedules.id,
+			}),
+			recordedByUser: r.one.users({
+				from: r.attendance.recordedByUserId,
+				to: r.users.id,
+			}),
+			credential: r.one.credentials({
+				from: r.attendance.credentialId,
+				to: r.credentials.id,
 			}),
 		},
 	}),

@@ -7,6 +7,7 @@ import {
 } from "@appsensi/ui/components/dialog";
 import { Input } from "@appsensi/ui/components/input";
 import { Separator } from "@appsensi/ui/components/separator";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	ArrowRight,
@@ -19,6 +20,8 @@ import {
 	User,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useDashboardAuth } from "#/components/auth/dashboard-auth";
+import { useTRPC } from "#/integrations/trpc/react";
 
 interface QuickItem {
 	id: string;
@@ -36,7 +39,7 @@ interface QuickItem {
 	params?: Record<string, string>;
 }
 
-const QUICK_ITEMS: QuickItem[] = [
+const PAGE_ITEMS: QuickItem[] = [
 	{
 		id: "pg-overview",
 		label: "Overview",
@@ -71,62 +74,6 @@ const QUICK_ITEMS: QuickItem[] = [
 		subtitle: "Sign in as staff or lecturer",
 		group: "Pages",
 		to: "/login",
-	},
-	{
-		id: "ses-fcs-103",
-		label: "FCS-103 · Pemrograman Berbasis Objek",
-		subtitle: "Room H.2.4 · Active Scan",
-		group: "Sessions",
-		to: "/attendance/$sessionId",
-		params: { sessionId: "ses-fcs-103" },
-	},
-	{
-		id: "ses-fcs-101",
-		label: "FCS-101 · Logika Informatika",
-		subtitle: "Room H.2.4 · Gedung H",
-		group: "Sessions",
-		to: "/attendance/$sessionId",
-		params: { sessionId: "ses-fcs-101" },
-	},
-	{
-		id: "ses-feb-103",
-		label: "FEB-103 · Akuntansi",
-		subtitle: "Room C.2.2 · Variance Flagged",
-		group: "Sessions",
-		to: "/attendance/$sessionId",
-		params: { sessionId: "ses-feb-103" },
-	},
-	{
-		id: "stu-001",
-		label: "David Kim (STU-FCS-001)",
-		subtitle: "Informatics · Verified",
-		group: "Students",
-		to: "/students/$studentId",
-		params: { studentId: "STU-FCS-001" },
-	},
-	{
-		id: "stu-002",
-		label: "Siddharth Anand (STU-FCS-002)",
-		subtitle: "Informatics · Verified",
-		group: "Students",
-		to: "/students/$studentId",
-		params: { studentId: "STU-FCS-002" },
-	},
-	{
-		id: "stu-003",
-		label: "Thais Lindqvist (STU-FCS-003)",
-		subtitle: "Information Systems · Verified",
-		group: "Students",
-		to: "/students/$studentId",
-		params: { studentId: "STU-FCS-003" },
-	},
-	{
-		id: "stu-006",
-		label: "Bima Arya Wijaya (STU-FCS-006)",
-		subtitle: "Data Science · No Passkey",
-		group: "Students",
-		to: "/students/$studentId",
-		params: { studentId: "STU-FCS-006" },
 	},
 ];
 
@@ -167,18 +114,63 @@ export function CommandPalette({
 	onOpenChange: (next: boolean) => void;
 }) {
 	const navigate = useNavigate();
+	const trpc = useTRPC();
+	const { isAuthenticated } = useDashboardAuth();
 	const [query, setQuery] = useState("");
+	const trimmedQuery = query.trim();
 
-	const filtered = useMemo(() => {
-		const term = query.trim().toLowerCase();
-		if (!term) return QUICK_ITEMS;
-		return QUICK_ITEMS.filter(
-			(item) =>
-				item.label.toLowerCase().includes(term) ||
-				item.subtitle.toLowerCase().includes(term) ||
-				item.group.toLowerCase().includes(term),
-		);
-	}, [query]);
+	const sessionsQuery = useQuery({
+		...trpc.dashboard.attendanceHub.queryOptions({
+			query: trimmedQuery || undefined,
+			pageSize: 5,
+		}),
+		enabled: open && isAuthenticated,
+		staleTime: 15_000,
+	});
+
+	const studentsQuery = useQuery({
+		...trpc.dashboard.students.queryOptions({
+			query: trimmedQuery || undefined,
+		}),
+		enabled: open && isAuthenticated,
+		staleTime: 15_000,
+	});
+
+	const items = useMemo<QuickItem[]>(() => {
+		const term = trimmedQuery.toLowerCase();
+		const pages = term
+			? PAGE_ITEMS.filter(
+					(item) =>
+						item.label.toLowerCase().includes(term) ||
+						item.subtitle.toLowerCase().includes(term) ||
+						item.group.toLowerCase().includes(term),
+				)
+			: PAGE_ITEMS;
+
+		const sessions: QuickItem[] = (sessionsQuery.data?.rows ?? [])
+			.slice(0, 5)
+			.map((row) => ({
+				id: `ses-${row.sessionId}`,
+				label: `${row.courseCode} · ${row.courseName}`,
+				subtitle: `Room ${row.roomCode} · ${row.statusLabel}`,
+				group: "Sessions",
+				to: "/attendance/$sessionId",
+				params: { sessionId: row.sessionId },
+			}));
+
+		const students: QuickItem[] = (studentsQuery.data?.students ?? [])
+			.slice(0, 5)
+			.map((student) => ({
+				id: `stu-${student.id}`,
+				label: `${student.name} (${student.studentId})`,
+				subtitle: `${student.facultyCode} · ${student.statusLabel}`,
+				group: "Students",
+				to: "/students/$studentId",
+				params: { studentId: student.studentId },
+			}));
+
+		return [...pages, ...sessions, ...students];
+	}, [trimmedQuery, sessionsQuery.data?.rows, studentsQuery.data?.students]);
 
 	const groups: Array<"Pages" | "Sessions" | "Students"> = [
 		"Pages",
@@ -242,14 +234,14 @@ export function CommandPalette({
 				<Separator />
 
 				<div className="max-h-80 overflow-y-auto p-2">
-					{filtered.length === 0 ? (
+					{items.length === 0 ? (
 						<p className="py-8 text-center text-muted-foreground text-xs">
-							No matching views, sessions, or students for “{query.trim()}”.
+							No matching views, sessions, or students for “{trimmedQuery}”.
 						</p>
 					) : (
 						groups.map((group) => {
-							const items = filtered.filter((i) => i.group === group);
-							if (items.length === 0) return null;
+							const groupItems = items.filter((i) => i.group === group);
+							if (groupItems.length === 0) return null;
 							return (
 								<div
 									key={group}
@@ -258,7 +250,7 @@ export function CommandPalette({
 									<div className="px-2 py-1 font-medium font-mono text-[10px] text-outline uppercase tracking-wider">
 										{group}
 									</div>
-									{items.map((item) => (
+									{groupItems.map((item) => (
 										<button
 											key={item.id}
 											type="button"

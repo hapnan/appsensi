@@ -1,4 +1,3 @@
-import type { DashboardViewRole } from "@appsensi/shared/dashboard-schemas";
 import { Button } from "@appsensi/ui/components/button";
 import {
 	Dialog,
@@ -34,7 +33,6 @@ import { toast } from "sonner";
 import {
 	formatRoleLabel,
 	getUserInitials,
-	ROLE_DISPLAY_LABELS,
 	useDashboardAuth,
 } from "#/components/auth/dashboard-auth";
 import { StatusBadge } from "#/components/dashboard/status-badge";
@@ -214,7 +212,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 	});
 	const trpc = useTRPC();
 	const queryClient = useQueryClient();
-	const { user, previewRole, setPreviewRole } = useDashboardAuth();
+	const { user, isAuthenticated } = useDashboardAuth();
 	const [commandOpen, setCommandOpen] = useState(false);
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
 	const [syncing, setSyncing] = useState(false);
@@ -223,6 +221,15 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 		...trpc.health.ping.queryOptions(),
 		staleTime: 30_000,
 		retry: false,
+	});
+
+	const advisoriesQuery = useQuery({
+		...trpc.dashboard.attendanceHub.queryOptions({
+			status: "audit_pending",
+			pageSize: 5,
+		}),
+		enabled: isAuthenticated,
+		staleTime: 30_000,
 	});
 
 	useEffect(() => {
@@ -249,24 +256,18 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 	};
 
 	const serverOnline = pingQuery.data?.ok === true;
+	const badgeTone = pingQuery.isPending
+		? "neutral"
+		: serverOnline
+			? "active"
+			: "danger";
+	const badgeLabel = pingQuery.isPending
+		? "CHECKING API"
+		: serverOnline
+			? "API ONLINE"
+			: "API OFFLINE";
 
-	const dataMode = queryClient
-		.getQueryCache()
-		.getAll()
-		.some((q) => {
-			const data = q.state.data as { source?: string } | undefined;
-			return data?.source === "live";
-		})
-		? "live"
-		: "fallback";
-
-	const badgeTone = dataMode === "live" ? "active" : "warning";
-	const badgeLabel =
-		dataMode === "live"
-			? "LIVE TELEMETRY"
-			: serverOnline
-				? "FALLBACK · API ONLINE"
-				: "LOCAL FALLBACK";
+	const advisories = advisoriesQuery.data?.rows ?? [];
 
 	return (
 		<div className="min-h-dvh bg-background text-foreground">
@@ -329,36 +330,12 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 						</div>
 
 						<div className="flex items-center gap-2">
-							{user ? (
+							{user && (
 								<StatusBadge
 									tone="neutral"
 									showDot={false}
 									label={`${formatRoleLabel(user)}${user.facultyCode ? ` · ${user.facultyCode}` : ""}`}
 								/>
-							) : (
-								<div className="flex items-center gap-1.5">
-									<span className="hidden font-mono text-[10px] text-outline uppercase sm:inline">
-										Preview Role:
-									</span>
-									<select
-										aria-label="Preview dashboard role"
-										value={previewRole}
-										onChange={(e) =>
-											setPreviewRole(e.target.value as DashboardViewRole)
-										}
-										className="h-7 rounded border border-input bg-background px-2 font-medium text-foreground text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-									>
-										{(
-											Object.entries(ROLE_DISPLAY_LABELS) as Array<
-												[DashboardViewRole, string]
-											>
-										).map(([value, label]) => (
-											<option key={value} value={value}>
-												{label}
-											</option>
-										))}
-									</select>
-								</div>
 							)}
 
 							<Popover>
@@ -371,10 +348,12 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 										className="relative"
 									>
 										<Bell />
-										<span
-											aria-hidden="true"
-											className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-danger"
-										/>
+										{advisories.length > 0 && (
+											<span
+												aria-hidden="true"
+												className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-danger"
+											/>
+										)}
 									</Button>
 								</PopoverTrigger>
 								<PopoverContent align="end" className="w-80 p-3">
@@ -383,37 +362,41 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 											<span className="font-semibold text-xs">
 												Active Advisories
 											</span>
-											<StatusBadge
-												tone="danger"
-												label="3 Open"
-												showDot={false}
-											/>
+											{isAuthenticated && advisories.length > 0 && (
+												<StatusBadge
+													tone="danger"
+													label={`${advisories.length} Open`}
+													showDot={false}
+												/>
+											)}
 										</div>
 										<Separator />
-										<Link
-											to="/attendance/$sessionId"
-											params={{ sessionId: "ses-feb-101" }}
-											className="rounded border bg-muted/50 p-2 text-xs transition-colors hover:bg-muted"
-										>
-											<span className="block font-medium text-foreground">
-												FEB-101 · sign_count warning
-											</span>
-											<span className="text-[11px] text-outline">
-												Room C.1.1 · 2 counter drift alerts
-											</span>
-										</Link>
-										<Link
-											to="/attendance/$sessionId"
-											params={{ sessionId: "ses-fib-101" }}
-											className="rounded border bg-muted/50 p-2 text-xs transition-colors hover:bg-muted"
-										>
-											<span className="block font-medium text-foreground">
-												FIB-101 · Duplicate assertion retry
-											</span>
-											<span className="text-[11px] text-outline">
-												Room B.1.1 · Below 90% target
-											</span>
-										</Link>
+										{!isAuthenticated ? (
+											<p className="py-2 text-muted-foreground text-xs">
+												Sign in to view live advisories.
+											</p>
+										) : advisories.length === 0 ? (
+											<p className="py-2 text-muted-foreground text-xs">
+												No active advisories.
+											</p>
+										) : (
+											advisories.map((row) => (
+												<Link
+													key={row.sessionId}
+													to="/attendance/$sessionId"
+													params={{ sessionId: row.sessionId }}
+													className="rounded border bg-muted/50 p-2 text-xs transition-colors hover:bg-muted"
+												>
+													<span className="block font-medium text-foreground">
+														{row.courseCode} ·{" "}
+														{row.anomalyReason ?? row.statusLabel}
+													</span>
+													<span className="text-[11px] text-outline">
+														Room {row.roomCode} · {row.buildingName}
+													</span>
+												</Link>
+											))
+										)}
 									</div>
 								</PopoverContent>
 							</Popover>

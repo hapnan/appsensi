@@ -1,4 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import type {
+	DashboardAttendanceHubData,
+	DashboardOverviewData,
+	DashboardScheduleData,
+	DashboardSessionLogData,
+	DashboardStudentProfileData,
+	DashboardStudentsListData,
+} from "@appsensi/shared/dashboard-schemas";
 import {
 	extractSessionToken,
 	SESSION_COOKIE_NAME,
@@ -19,7 +27,335 @@ const SAMPLE_UUID_1 = "01960000-0000-7000-8000-000000000001";
 const SAMPLE_UUID_2 = "01960000-0000-7000-8000-000000000002";
 const SAMPLE_UUID_3 = "01960000-0000-7000-8000-000000000003";
 
-describe("unified role-scoped dashboard tRPC router", () => {
+const OVERVIEW_FIXTURE: DashboardOverviewData = {
+	role: "academic",
+	scopeLabel: "Academic Division · All Campus",
+	filterMode: "faculty",
+	filterLabel: "Faculty",
+	selectedFilter: "FCS",
+	filterOptions: [{ value: "FCS", label: "FCS · Computer Science" }],
+	termLabel: "2026/2027-Odd · Week 12",
+	dateLabel: "Wednesday, Nov 25, 2026",
+	timezoneLabel: "WIB (UTC+7)",
+	stats: [
+		{
+			id: "campus-rate",
+			label: "Attendance Rate",
+			value: "93.4%",
+			unit: "AVG",
+			delta: "+1.8%",
+			deltaDirection: "up",
+			deltaTone: "positive",
+			footerLabel: "vs last week",
+			footerValue: "91.6%",
+			sparkline: [90, 91, 92, 93.4],
+		},
+	],
+	hourlyCurve: [{ hour: "09:00", morning: 92, labs: 88, seminars: 80 }],
+	peakDensityLabel: "09:00 WIB",
+	systemStateLabel: "Nominal",
+	breakdownTitle: "Faculty Breakdown",
+	breakdownSubtitle: "Active term attendance by faculty",
+	breakdownItems: [
+		{
+			key: "FCS",
+			code: "FCS",
+			name: "Fakultas Ilmu Komputer",
+			metaLabel: "Gedung H · 30 rooms",
+			rate: 93.4,
+			deltaWeek: 1.8,
+			enrolled: 2480,
+		},
+	],
+	targetBenchmark: 90,
+};
+
+const ATTENDANCE_HUB_FIXTURE: DashboardAttendanceHubData = {
+	role: "academic",
+	scopeLabel: "Academic Division · All Campus",
+	filterMode: "faculty",
+	filterLabel: "Faculty",
+	selectedScopeFilter: "FCS-101",
+	scopeFilterOptions: [{ value: "FCS-101", label: "FCS-101" }],
+	streamVersion: "v1",
+	date: "2026-11-25",
+	dateLabel: "Wednesday, Nov 25, 2026",
+	weekLabel: "Week 12",
+	kpis: {
+		totalLogsToday: 24,
+		logsDelta: "+4",
+		peakTimeLabel: "09:00 WIB",
+		logsProgressPercent: 80,
+		webAuthnHandshakes: 22,
+		handshakeRate: "91.7%",
+		platformCount: 20,
+		roamingCount: 2,
+		manualOverrideCount: 2,
+		flaggedAnomalies: 1,
+		anomalyRate: "4.2%",
+		signCountWarnings: 0,
+		duplicateTapCount: 1,
+		avgLatencyMs: 42,
+		activeRooms: 6,
+		totalRooms: 12,
+		packetDropLabel: "0.0%",
+	},
+	rows: [
+		{
+			sessionId: SAMPLE_UUID_3,
+			courseCode: "FCS-101",
+			section: "A",
+			courseName: "Logika Informatika",
+			roomCode: "H.2.4",
+			buildingName: "Gedung H",
+			capacity: 30,
+			facultyCode: "FCS",
+			facultyName: "Fakultas Ilmu Komputer",
+			instructor: "Dr. Budi Santoso",
+			attendingCount: 24,
+			enrolledCount: 28,
+			rate: 85.7,
+			scheduleLabel: "09:00 - 11:30",
+			status: "active",
+			statusLabel: "Active",
+			anomalyReason: null,
+		},
+	],
+	pagination: {
+		page: 2,
+		pageSize: 8,
+		totalItems: 9,
+		totalPages: 2,
+	},
+};
+
+const SESSION_LOG_FIXTURE: DashboardSessionLogData = {
+	sessionId: SAMPLE_UUID_3,
+	sessionDate: "2026-11-25",
+	canMarkAttendance: true,
+	courseCode: "FCS-101",
+	courseName: "Logika Informatika",
+	section: "A",
+	instructor: "Dr. Budi Santoso",
+	roomCode: "H.2.4",
+	buildingName: "Gedung H",
+	terminalId: "TERM-H24",
+	dateLabel: "Wednesday, Nov 25, 2026",
+	samplingWindow: "08:50 - 09:20 WIB",
+	streamActive: true,
+	verificationBadge: "WEBAUTHN VERIFIED",
+	summary: {
+		present: 20,
+		late: 2,
+		absent: 2,
+		enrolled: 24,
+		quorumPercent: 91.7,
+	},
+	histogram: [
+		{
+			timeLabel: "09:00",
+			onTime: 18,
+			late: 0,
+			absent: 0,
+			tooltip: "18 on time",
+		},
+	],
+	telemetry: [{ label: "Mode", value: "Live", tone: "primary" }],
+	gatewayHealth: {
+		hardwareRev: "rev-2",
+		packetDropLabel: "0.0%",
+		healthPercent: 99,
+		handshakeLatency: "42 ms",
+		uptime: "99.9%",
+		verifiedByLabel: "WebAuthn",
+	},
+	students: [
+		{
+			studentUuid: SAMPLE_UUID_2,
+			studentId: "STU-FCS-001",
+			name: "David Kim",
+			initials: "DK",
+			photoUrl: null,
+			department: "Informatics",
+			authenticatorType: "Platform · Face ID",
+			checkedInAt: "09:01:00 WIB",
+			status: "excused",
+			statusLabel: "Excused",
+			lateMinutes: null,
+			verificationHash: null,
+			signCount: 12,
+		},
+	],
+	totalVerified: 22,
+};
+
+const SCHEDULE_FIXTURE: DashboardScheduleData = {
+	role: "admin",
+	scopeLabel: "Admin Staff · FCS Faculty",
+	filterMode: "code",
+	filterLabel: "Code",
+	selectedScopeFilter: "FCS",
+	scopeFilterOptions: [{ value: "FCS-101", label: "FCS-101" }],
+	termLabel: "2026/2027-Odd",
+	weekLabel: "Week 12",
+	monthLabel: "November 2026",
+	enrolledActive: 120,
+	windowTitle: "Morning Lab Block",
+	targetRate: 90,
+	currentRate: 92,
+	varianceRate: 2,
+	windowClosesIn: "18m",
+	timezoneLabel: "WIB (UTC+7)",
+	selectedDay: "Tuesday",
+	dayHeaders: [
+		{
+			dayName: "Tuesday",
+			shortLabel: "Tue 24",
+			date: "2026-11-24",
+			isToday: false,
+			isSelected: true,
+		},
+	],
+	timeSlots: ["09:00", "13:00"],
+	roomLoads: [
+		{ roomCode: "H.2.4", buildingCode: "H", loadPercent: 84, tone: "primary" },
+	],
+	sessions: [
+		{
+			sessionId: SAMPLE_UUID_3,
+			courseCode: "FCS-101",
+			courseName: "Logika Informatika",
+			section: "A",
+			instructor: "Dr. Budi Santoso",
+			roomCode: "H.2.4",
+			buildingCode: "H",
+			buildingName: "Gedung H",
+			facultyCode: "FCS",
+			category: "lab",
+			dayOfWeek: "Tuesday",
+			startTime: "09:00",
+			endTime: "11:30",
+			durationMinutes: 150,
+			checkedInCount: 24,
+			enrolledCount: 28,
+			capacity: 30,
+			yieldPercent: 85.7,
+			state: "active",
+			isFlagged: false,
+			stateLabel: "Active",
+			note: "",
+		},
+	],
+	selectedDaySessionCount: 1,
+	totalSessionsCount: 1,
+};
+
+const STUDENTS_FIXTURE: DashboardStudentsListData = {
+	role: "academic",
+	scopeLabel: "Academic Division · All Campus",
+	filterMode: "faculty",
+	filterLabel: "Faculty",
+	selectedFilter: "FCS",
+	filterOptions: [{ value: "FCS", label: "FCS · Computer Science" }],
+	totalCount: 1,
+	registeredCount: 1,
+	averageRate: 94.5,
+	warningCount: 0,
+	students: [
+		{
+			id: SAMPLE_UUID_2,
+			studentId: "STU-FCS-001",
+			name: "David Kim",
+			initials: "DK",
+			photoUrl: null,
+			email: "david.kim@appsensi.ac.id",
+			facultyCode: "FCS",
+			facultyName: "Fakultas Ilmu Komputer",
+			department: "Informatics",
+			cohort: "2024 · Odd",
+			passkeyRegistered: true,
+			attendanceRate: 94.5,
+			enrolledCourses: 7,
+			lastCheckInAt: "2026-11-25 09:01:00 WIB",
+			status: "good_standing",
+			statusLabel: "Good Standing",
+		},
+	],
+};
+
+const STUDENT_PROFILE_FIXTURE: DashboardStudentProfileData = {
+	student: {
+		id: SAMPLE_UUID_2,
+		studentId: "STU-FCS-001",
+		name: "David Kim",
+		initials: "DK",
+		photoUrl: null,
+		email: "david.kim@appsensi.ac.id",
+		facultyCode: "FCS",
+		facultyName: "Fakultas Ilmu Komputer",
+		programLabel: "Informatics · 2024 · Odd",
+		roomLabel: "Gedung H · Room H.2.4",
+		advisor: "Dr. Budi Santoso",
+		passkeyRegistered: true,
+		passkeyLabel: "PASSKEY VERIFIED",
+		academicStatusLabel: "Active",
+		attendanceRate: 94.5,
+		excusedCount: 0,
+		creditsCompleted: 21,
+	},
+	stats: [
+		{
+			id: "rate",
+			label: "Attendance Rate",
+			value: "94.5%",
+			unit: "AVG",
+			delta: "+2.1%",
+			deltaDirection: "up",
+			deltaTone: "positive",
+			footerLabel: "vs target",
+			footerValue: "90%",
+			sparkline: [90, 92, 94.5],
+			progressPercent: 94.5,
+		},
+	],
+	courses: [
+		{
+			sessionId: SAMPLE_UUID_3,
+			courseCode: "FCS-101",
+			courseName: "Logika Informatika",
+			instructor: "Dr. Budi Santoso",
+			sessionsTotal: 12,
+			attended: 11,
+			rate: 91.7,
+			status: "good_standing",
+			statusLabel: "Good Standing",
+		},
+	],
+	recentLogs: [
+		{
+			id: SAMPLE_UUID_1,
+			sessionId: SAMPLE_UUID_3,
+			title: "FCS-101 Logika Informatika",
+			location: "Gedung H · Room H.2.4",
+			timeLabel: "09:01 WIB",
+			dateLabel: "Nov 25, 2026",
+			status: "present",
+			statusLabel: "Present",
+		},
+	],
+	adminProfile: [{ label: "Student ID", value: "STU-FCS-001", mono: true }],
+	timeline: [],
+	authenticator: {
+		status: "active",
+		label: "WebAuthn Passkey: ACTIVE",
+		detail: "Platform · Face ID",
+		rpId: "appsensi.ac.id",
+		signCount: 12,
+		lastVerifiedAt: "2026-11-25 09:01:00 WIB",
+	},
+};
+
+describe("dashboard REST-wrapping tRPC router", () => {
 	const originalFetch = globalThis.fetch;
 	const originalServerUrl = process.env.VITE_WEBAUTHN_SERVER_URL;
 	const originalInternalUrl = process.env.WEBAUTHN_SERVER_URL;
@@ -115,112 +451,205 @@ describe("unified role-scoped dashboard tRPC router", () => {
 		expect(extractSessionToken(cookieReq)).toBe("tok-cookie");
 	});
 
-	it("scopes fallback overview, attendance, schedule, and students by role", async () => {
-		const caller = trpcRouter.createCaller({});
+	it("rejects all 6 dashboard queries with UNAUTHORIZED when unauthenticated", async () => {
+		const anon = trpcRouter.createCaller({});
 
-		const academic = await caller.dashboard.overview({
-			previewRole: "academic",
+		await expect(anon.dashboard.overview({})).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
 		});
-		expect(academic.source).toBe("fallback");
-		expect(academic.data.filterMode).toBe("faculty");
-		expect(academic.data.filterLabel).toBe("Faculty");
-		expect(academic.data.breakdownItems.length).toBe(6);
+		await expect(anon.dashboard.schedule({})).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
+		});
+		await expect(anon.dashboard.attendanceHub({})).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
+		});
+		await expect(
+			anon.dashboard.sessionLog({ sessionId: SAMPLE_UUID_3 }),
+		).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+		await expect(anon.dashboard.students({})).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
+		});
+		await expect(
+			anon.dashboard.studentProfile({ studentId: "STU-FCS-001" }),
+		).rejects.toMatchObject({ code: "UNAUTHORIZED" });
 
-		const admin = await caller.dashboard.overview({
-			previewRole: "admin",
-			filter: "FCS-104",
-		});
-		expect(admin.data.filterMode).toBe("code");
-		expect(admin.data.filterLabel).toBe("Code");
-		expect(admin.data.selectedFilter).toBe("FCS-104");
-		expect(admin.data.breakdownItems.map((i) => i.code)).toEqual(["FCS-104"]);
-
-		const lecturer = await caller.dashboard.overview({
-			previewRole: "lecturer",
-		});
-		expect(lecturer.data.filterMode).toBe("code");
-		expect(lecturer.data.filterLabel).toBe("Code");
-		expect(lecturer.data.filterOptions.map((o) => o.value)).toEqual([
-			"FCS-101",
-			"FCS-102",
-			"FCS-103",
-			"FCS-106",
-		]);
-
-		const lecHub = await caller.dashboard.attendanceHub({
-			previewRole: "lecturer",
-		});
-		expect(
-			lecHub.data.rows.every((r) =>
-				["FCS-101", "FCS-102", "FCS-103", "FCS-106"].includes(r.courseCode),
-			),
-		).toBe(true);
-
-		const adminSched = await caller.dashboard.schedule({
-			previewRole: "admin",
-		});
-		expect(adminSched.data.sessions.every((s) => s.facultyCode === "FCS")).toBe(
-			true,
-		);
-
-		const lecStudents = await caller.dashboard.students({
-			previewRole: "lecturer",
-			filter: "FCS-102",
-		});
-		expect(lecStudents.data.filterMode).toBe("code");
-		expect(lecStudents.data.totalCount).toBeGreaterThan(0);
-
-		const adminStudents = await caller.dashboard.students({
-			previewRole: "admin",
-			filter: "FCS-104",
-		});
-		expect(adminStudents.data.filterMode).toBe("code");
-		expect(adminStudents.data.totalCount).toBeGreaterThan(0);
-		expect(
-			adminStudents.data.students.every((s) => s.facultyCode === "FCS"),
-		).toBe(true);
+		expect(recorded).toHaveLength(0);
 	});
 
-	it("composes live Lecturer views and enables inline attendance marking", async () => {
+	it("wraps all 6 unified dashboard REST endpoints directly with Bearer token", async () => {
 		upstreamHandler = (req) => {
-			if (req.url.endsWith("/dashboard/me")) {
-				return Response.json({
-					userId: SAMPLE_UUID_1,
-					username: "LEC-FCS-001",
-					email: "siti@appsensi.ac.id",
-					displayName: "Dr. Siti",
-					userType: "lecturer",
-					profileId: SAMPLE_UUID_2,
-				});
+			const parsed = new URL(req.url);
+			if (parsed.pathname === "/dashboard/overview") {
+				return Response.json(OVERVIEW_FIXTURE);
 			}
-			if (req.url.endsWith("/dashboard/lecturer/summary")) {
-				return Response.json({
-					lecturerId: SAMPLE_UUID_2,
-					lecturerName: "Dr. Siti",
-					totalSchedules: 1,
-					totalEnrolled: 2,
-					totalAttendances: 1,
-				});
+			if (parsed.pathname === "/dashboard/attendance-hub") {
+				return Response.json(ATTENDANCE_HUB_FIXTURE);
 			}
-			if (req.url.endsWith("/dashboard/lecturer/schedules")) {
-				return Response.json([
-					{
-						id: SAMPLE_UUID_3,
-						scheduleId: SAMPLE_UUID_3,
-						courseCode: "FCS-102",
-						courseName: "Algorithms",
-						section: "A",
-						roomCode: "H.2.4",
-						dayOfWeek: "Tuesday",
-						startTime: "13:00",
-						endTime: "15:30",
-						enrolledCount: 2,
-						attendanceCount: 1,
-					},
-				]);
+			if (parsed.pathname === `/dashboard/sessions/${SAMPLE_UUID_3}`) {
+				return Response.json(SESSION_LOG_FIXTURE);
 			}
+			if (parsed.pathname === "/dashboard/schedule") {
+				return Response.json(SCHEDULE_FIXTURE);
+			}
+			if (parsed.pathname === "/dashboard/students") {
+				return Response.json(STUDENTS_FIXTURE);
+			}
+			if (parsed.pathname === "/dashboard/students/STU-FCS-001") {
+				return Response.json(STUDENT_PROFILE_FIXTURE);
+			}
+			return Response.json({ error: "Not found" }, { status: 404 });
+		};
+
+		const client = createEndToEndClient("unified-tok");
+
+		const overview = await client.dashboard.overview.query({ filter: "FCS" });
+		expect(overview.selectedFilter).toBe("FCS");
+		expect(overview.breakdownItems[0]?.code).toBe("FCS");
+		expect(recorded).toHaveLength(1);
+		expect(recorded[0]?.headers.get("authorization")).toBe(
+			"Bearer unified-tok",
+		);
+		expect(new URL(recorded[0]?.url ?? "").pathname).toBe(
+			"/dashboard/overview",
+		);
+		expect(new URL(recorded[0]?.url ?? "").searchParams.get("filter")).toBe(
+			"FCS",
+		);
+
+		recorded = [];
+		const hub = await client.dashboard.attendanceHub.query({
+			query: "FCS",
+			date: "2026-11-25",
+			status: "active",
+			scopeFilter: "FCS-101",
+			page: 2,
+			pageSize: 8,
+		});
+		expect(hub.rows[0]?.sessionId).toBe(SAMPLE_UUID_3);
+		expect(recorded).toHaveLength(1);
+		const hubUrl = new URL(recorded[0]?.url ?? "");
+		expect(hubUrl.pathname).toBe("/dashboard/attendance-hub");
+		expect(hubUrl.searchParams.get("query")).toBe("FCS");
+		expect(hubUrl.searchParams.get("date")).toBe("2026-11-25");
+		expect(hubUrl.searchParams.get("status")).toBe("active");
+		expect(hubUrl.searchParams.get("scope")).toBe("FCS-101");
+		expect(hubUrl.searchParams.get("page")).toBe("2");
+		expect(hubUrl.searchParams.get("pageSize")).toBe("8");
+
+		recorded = [];
+		const sessionLog = await client.dashboard.sessionLog.query({
+			sessionId: SAMPLE_UUID_3,
+			date: "2026-11-25",
+		});
+		expect(sessionLog.canMarkAttendance).toBe(true);
+		expect(sessionLog.students[0]?.status).toBe("excused");
+		expect(recorded).toHaveLength(1);
+		const sessionUrl = new URL(recorded[0]?.url ?? "");
+		expect(sessionUrl.pathname).toBe(`/dashboard/sessions/${SAMPLE_UUID_3}`);
+		expect(sessionUrl.searchParams.get("date")).toBe("2026-11-25");
+
+		recorded = [];
+		const schedule = await client.dashboard.schedule.query({
+			filter: "labs",
+			scopeFilter: "FCS",
+			day: "Tuesday",
+		});
+		expect(schedule.selectedDay).toBe("Tuesday");
+		expect(schedule.sessions[0]?.category).toBe("lab");
+		expect(recorded).toHaveLength(1);
+		const scheduleUrl = new URL(recorded[0]?.url ?? "");
+		expect(scheduleUrl.pathname).toBe("/dashboard/schedule");
+		expect(scheduleUrl.searchParams.get("filter")).toBe("labs");
+		expect(scheduleUrl.searchParams.get("scope")).toBe("FCS");
+		expect(scheduleUrl.searchParams.get("day")).toBe("Tuesday");
+
+		recorded = [];
+		const students = await client.dashboard.students.query({
+			query: "David",
+			filter: "FCS",
+			passkey: "registered",
+		});
+		expect(students.students[0]?.studentId).toBe("STU-FCS-001");
+		expect(recorded).toHaveLength(1);
+		const studentsUrl = new URL(recorded[0]?.url ?? "");
+		expect(studentsUrl.pathname).toBe("/dashboard/students");
+		expect(studentsUrl.searchParams.get("query")).toBe("David");
+		expect(studentsUrl.searchParams.get("filter")).toBe("FCS");
+		expect(studentsUrl.searchParams.get("passkey")).toBe("registered");
+
+		recorded = [];
+		const profile = await client.dashboard.studentProfile.query({
+			studentId: "STU-FCS-001",
+		});
+		expect(profile.student.studentId).toBe("STU-FCS-001");
+		expect(recorded).toHaveLength(1);
+		expect(new URL(recorded[0]?.url ?? "").pathname).toBe(
+			"/dashboard/students/STU-FCS-001",
+		);
+	});
+
+	it("passes through 401, 403, 404, unreachable, and schema errors without fallback", async () => {
+		const caller = trpcRouter.createCaller({ sessionToken: "scoped-tok" });
+
+		upstreamHandler = () =>
+			Response.json({ error: "Token expired" }, { status: 401 });
+		await expect(caller.dashboard.overview({})).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
+		});
+
+		upstreamHandler = () =>
+			Response.json({ error: "Access forbidden" }, { status: 403 });
+		await expect(caller.dashboard.overview({})).rejects.toMatchObject({
+			code: "FORBIDDEN",
+		});
+
+		upstreamHandler = () =>
+			Response.json({ error: "Not found" }, { status: 404 });
+		await expect(caller.dashboard.overview({})).rejects.toMatchObject({
+			code: "NOT_FOUND",
+		});
+		await expect(
+			caller.dashboard.sessionLog({ sessionId: SAMPLE_UUID_3 }),
+		).rejects.toMatchObject({ code: "NOT_FOUND" });
+		await expect(
+			caller.dashboard.studentProfile({ studentId: "STU-FEB-999" }),
+		).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+		upstreamHandler = () => Response.json({ invalid: true });
+		await expect(caller.dashboard.overview({})).rejects.toMatchObject({
+			code: "INTERNAL_SERVER_ERROR",
+		});
+
+		upstreamHandler = () => {
+			throw new TypeError("fetch failed");
+		};
+		await expect(caller.dashboard.overview({})).rejects.toMatchObject({
+			code: "INTERNAL_SERVER_ERROR",
+			message: expect.stringContaining("Cannot reach appsensi-server"),
+		});
+	});
+
+	it("wires auth.logout with POST /logout and supports 204 No Content", async () => {
+		const anonCaller = trpcRouter.createCaller({});
+		expect(await anonCaller.auth.logout()).toEqual({ revoked: false });
+		expect(recorded).toHaveLength(0);
+
+		upstreamHandler = () => new Response(null, { status: 204 });
+		const authClient = createEndToEndClient("logout-tok");
+		expect(await authClient.auth.logout.mutate()).toEqual({ revoked: true });
+		expect(recorded).toHaveLength(1);
+		expect(recorded[0]?.method).toBe("POST");
+		expect(new URL(recorded[0]?.url ?? "").pathname).toBe("/logout");
+		expect(recorded[0]?.headers.get("authorization")).toBe("Bearer logout-tok");
+	});
+
+	it("forwards optional manual attendance status and supports deleteAttendance", async () => {
+		upstreamHandler = (req) => {
 			if (req.url.includes(`/schedules/${SAMPLE_UUID_3}/attendance`)) {
 				if (req.method === "POST") {
+					const payload = JSON.parse(req.bodyText ?? "{}") as {
+						status?: string;
+					};
 					return Response.json(
 						{
 							id: SAMPLE_UUID_1,
@@ -228,6 +657,8 @@ describe("unified role-scoped dashboard tRPC router", () => {
 							studentId: SAMPLE_UUID_2,
 							sessionDate: "2026-11-25",
 							checkedInAt: "2026-11-25T06:00:00Z",
+							status: payload.status ?? "present",
+							verificationMethod: "manual",
 						},
 						{ status: 201 },
 					);
@@ -235,47 +666,36 @@ describe("unified role-scoped dashboard tRPC router", () => {
 				if (req.method === "DELETE") {
 					return Response.json({ deleted: true });
 				}
-				return Response.json({
-					scheduleId: SAMPLE_UUID_3,
-					sessionDate: "2026-11-25",
-					total: 2,
-					present: 1,
-					absent: 1,
-					students: [
-						{
-							studentId: SAMPLE_UUID_2,
-							studentBadgeId: "STU-FCS-001",
-							name: "David Kim",
-							department: "Informatics",
-							status: "present",
-							checkedInAt: "2026-11-25T06:01:00Z",
-						},
-					],
-				});
 			}
 			return Response.json({ error: "Not found" }, { status: 404 });
 		};
 
 		const client = createEndToEndClient("lec-tok");
-		const overview = await client.dashboard.overview.query({});
-		expect(overview.source).toBe("live");
-		expect(overview.data.filterMode).toBe("code");
-		expect(overview.data.breakdownItems[0]?.code).toBe("FCS-102");
-
-		const log = await client.dashboard.sessionLog.query({
-			sessionId: SAMPLE_UUID_3,
-			date: "2026-11-25",
-		});
-		expect(log.source).toBe("live");
-		expect(log.data.canMarkAttendance).toBe(true);
-		expect(log.data.students[0]?.name).toBe("David Kim");
-
-		const marked = await client.lecturer.markAttendance.mutate({
+		const lateResult = await client.lecturer.markAttendance.mutate({
 			scheduleId: SAMPLE_UUID_3,
 			studentId: SAMPLE_UUID_2,
 			date: "2026-11-25",
+			status: "late",
 		});
-		expect(marked.sessionDate).toBe("2026-11-25");
+		expect(lateResult.status).toBe("late");
+		expect(JSON.parse(recorded[0]?.bodyText ?? "{}")).toEqual({
+			studentId: SAMPLE_UUID_2,
+			date: "2026-11-25",
+			status: "late",
+		});
+
+		const excusedResult = await client.lecturer.markAttendance.mutate({
+			scheduleId: SAMPLE_UUID_3,
+			studentId: SAMPLE_UUID_2,
+			date: "2026-11-25",
+			status: "excused",
+		});
+		expect(excusedResult.status).toBe("excused");
+		expect(JSON.parse(recorded[1]?.bodyText ?? "{}")).toEqual({
+			studentId: SAMPLE_UUID_2,
+			date: "2026-11-25",
+			status: "excused",
+		});
 
 		const deleted = await client.lecturer.deleteAttendance.mutate({
 			scheduleId: SAMPLE_UUID_3,
@@ -283,158 +703,6 @@ describe("unified role-scoped dashboard tRPC router", () => {
 			date: "2026-11-25",
 		});
 		expect(deleted.deleted).toBe(true);
-	});
-
-	it("composes live Admin Staff and Academic Division views", async () => {
-		upstreamHandler = (req) => {
-			const token = req.headers.get("authorization");
-			if (req.url.endsWith("/dashboard/me")) {
-				if (token === "Bearer admin-tok") {
-					return Response.json({
-						userId: SAMPLE_UUID_1,
-						username: "EMP-SA-001",
-						email: "sa@appsensi.ac.id",
-						userType: "employee",
-						jobRole: "student_affairs",
-						facultyId: SAMPLE_UUID_2,
-						facultyCode: "FCS",
-						facultyName: "Computer Science",
-					});
-				}
-				return Response.json({
-					userId: SAMPLE_UUID_1,
-					username: "EMP-AC-001",
-					email: "ac@appsensi.ac.id",
-					userType: "employee",
-					jobRole: "academic_affairs",
-				});
-			}
-			if (req.url.endsWith("/dashboard/student-affairs/summary")) {
-				return Response.json({
-					facultyId: SAMPLE_UUID_2,
-					facultyCode: "FCS",
-					facultyName: "Computer Science",
-					totalStudents: 2,
-					registeredStudents: 1,
-					totalCourses: 4,
-					totalEnrollments: 6,
-					totalAttendances: 12,
-				});
-			}
-			if (req.url.includes("/dashboard/student-affairs/students")) {
-				return Response.json([
-					{
-						id: SAMPLE_UUID_3,
-						studentId: "STU-FCS-001",
-						name: "David Kim",
-						department: "Informatics",
-						isRegistered: true,
-						enrolledCourses: 3,
-						attendanceCount: 12,
-					},
-				]);
-			}
-			if (req.url.includes("/dashboard/student-affairs/attendance")) {
-				return Response.json([
-					{
-						id: SAMPLE_UUID_1,
-						courseCode: "FCS-101",
-						courseName: "Logika Informatika",
-						roomCode: "H.2.4",
-						sessionDate: "2026-11-25",
-					},
-				]);
-			}
-			if (req.url.endsWith("/attendance/demo-catalog")) {
-				return Response.json([
-					{
-						code: "h.2.4",
-						floor: 2,
-						roomNumber: "4",
-						buildingCode: "H",
-						buildingName: "Gedung H",
-						facultyCode: "FCS",
-						facultyName: "Computer Science",
-						schedules: [
-							{
-								id: SAMPLE_UUID_1,
-								courseCode: "FCS-101",
-								courseName: "Logika Informatika",
-								section: "A",
-								dayOfWeek: "Monday",
-								startTime: "09:00",
-								endTime: "11:30",
-							},
-						],
-					},
-				]);
-			}
-			if (req.url.endsWith("/dashboard/academic/summary")) {
-				return Response.json({
-					totalFaculties: 1,
-					totalBuildings: 9,
-					totalRooms: 42,
-					totalCourses: 1,
-					totalLecturers: 1,
-					totalEmployees: 1,
-					totalClassSchedules: 1,
-					totalStudents: 1,
-				});
-			}
-			if (req.url.endsWith("/dashboard/academic/faculties")) {
-				return Response.json([
-					{ id: SAMPLE_UUID_2, code: "FCS", name: "Computer Science" },
-				]);
-			}
-			if (req.url.endsWith("/dashboard/academic/courses")) {
-				return Response.json([
-					{
-						id: SAMPLE_UUID_3,
-						code: "FCS-101",
-						name: "Logic",
-						credits: 3,
-						faculty_id: SAMPLE_UUID_2,
-					},
-				]);
-			}
-			if (req.url.endsWith("/dashboard/academic/schedules")) {
-				return Response.json([
-					{
-						id: SAMPLE_UUID_1,
-						course_id: SAMPLE_UUID_3,
-						start_time: "09:00",
-					},
-				]);
-			}
-			if (req.url.endsWith("/registration/list")) {
-				return Response.json([
-					{
-						id: SAMPLE_UUID_3,
-						name: "David Kim",
-						username: "STU-FCS-001",
-						department: "Informatics",
-						isRegistered: true,
-					},
-				]);
-			}
-			return Response.json({ error: "Not found" }, { status: 404 });
-		};
-
-		const adminClient = createEndToEndClient("admin-tok");
-		const adminOverview = await adminClient.dashboard.overview.query({});
-		expect(adminOverview.source).toBe("live");
-		expect(adminOverview.data.filterMode).toBe("code");
-		expect(adminOverview.data.breakdownItems[0]?.code).toBe("FCS-101");
-
-		const academicClient = createEndToEndClient("acad-tok");
-		const acadOverview = await academicClient.dashboard.overview.query({});
-		expect(acadOverview.source).toBe("live");
-		expect(acadOverview.data.filterMode).toBe("faculty");
-		expect(acadOverview.data.breakdownItems[0]?.code).toBe("FCS");
-
-		const acadStudents = await academicClient.dashboard.students.query({});
-		expect(acadStudents.source).toBe("live");
-		expect(acadStudents.data.students[0]?.studentId).toBe("STU-FCS-001");
 	});
 
 	it("supports health.ping, auth.me, and rejects unauthenticated lecturer mutations", async () => {

@@ -1,18 +1,5 @@
 import { z } from "zod";
 
-export const dataSourceSchema = z.enum(["live", "fallback"]);
-export type DataSourceKind = z.output<typeof dataSourceSchema>;
-
-export function withDataSourceSchema<TSchema extends z.ZodType>(
-	dataSchema: TSchema,
-) {
-	return z.object({
-		data: dataSchema,
-		source: dataSourceSchema,
-		syncedAt: z.string(),
-	});
-}
-
 export const facultyCodeSchema = z.enum([
 	"FCS",
 	"FEB",
@@ -104,9 +91,6 @@ export const dashboardOverviewSchema = z.object({
 	targetBenchmark: z.number(),
 });
 export type DashboardOverviewData = z.output<typeof dashboardOverviewSchema>;
-export const dashboardOverviewResponseSchema = withDataSourceSchema(
-	dashboardOverviewSchema,
-);
 
 // --- Screen 2: Schedule ---
 export const scheduleCategorySchema = z.enum(["lecture", "lab", "seminar"]);
@@ -188,9 +172,6 @@ export const dashboardScheduleSchema = z.object({
 	totalSessionsCount: z.number().int().nonnegative(),
 });
 export type DashboardScheduleData = z.output<typeof dashboardScheduleSchema>;
-export const dashboardScheduleResponseSchema = withDataSourceSchema(
-	dashboardScheduleSchema,
-);
 
 // --- Screen 3: Attendance Log Hub ---
 export const attendanceHubRowSchema = z.object({
@@ -256,9 +237,6 @@ export const dashboardAttendanceHubSchema = z.object({
 export type DashboardAttendanceHubData = z.output<
 	typeof dashboardAttendanceHubSchema
 >;
-export const dashboardAttendanceHubResponseSchema = withDataSourceSchema(
-	dashboardAttendanceHubSchema,
-);
 
 // --- Screen 4: Session Log ---
 export const histogramBucketSchema = z.object({
@@ -331,9 +309,6 @@ export const dashboardSessionLogSchema = z.object({
 export type DashboardSessionLogData = z.output<
 	typeof dashboardSessionLogSchema
 >;
-export const dashboardSessionLogResponseSchema = withDataSourceSchema(
-	dashboardSessionLogSchema,
-);
 
 // --- Screen 5: Students List ---
 export const dashboardStudentSummarySchema = z.object({
@@ -374,9 +349,6 @@ export const dashboardStudentsListSchema = z.object({
 export type DashboardStudentsListData = z.output<
 	typeof dashboardStudentsListSchema
 >;
-export const dashboardStudentsListResponseSchema = withDataSourceSchema(
-	dashboardStudentsListSchema,
-);
 
 // --- Screen 6: Student Profile ---
 export const studentCourseBreakdownSchema = z.object({
@@ -455,6 +427,3 @@ export const dashboardStudentProfileSchema = z.object({
 export type DashboardStudentProfileData = z.output<
 	typeof dashboardStudentProfileSchema
 >;
-export const dashboardStudentProfileResponseSchema = withDataSourceSchema(
-	dashboardStudentProfileSchema,
-);

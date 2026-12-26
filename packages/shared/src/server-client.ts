@@ -122,14 +122,6 @@ export interface FetchAppsensiServerOptions<TSchema extends z.ZodType> {
 	fallbackError: string;
 }
 
-export type DataSource = "live" | "fallback";
-
-export interface FallbackResult<T> {
-	data: T;
-	source: DataSource;
-	syncedAt: string;
-}
-
 /**
  * Calls a JSON REST endpoint on `appsensi-server` (`WEBAUTHN_SERVER_URL` or
  * `VITE_WEBAUTHN_SERVER_URL`), translating HTTP/network failures into
@@ -246,14 +238,26 @@ export async function fetchAppsensiServer<TSchema extends z.ZodType>({
 	}
 
 	let rawData: unknown;
-	try {
-		rawData = await response.json();
-	} catch (error) {
-		throw new TRPCError({
-			code: "INTERNAL_SERVER_ERROR",
-			message: `Invalid JSON response from appsensi-server (${path})`,
-			cause: error,
-		});
+	if (
+		response.status === 204 ||
+		response.headers.get("content-length") === "0"
+	) {
+		rawData = {};
+	} else {
+		const text = await response.text();
+		if (text.trim().length === 0) {
+			rawData = {};
+		} else {
+			try {
+				rawData = JSON.parse(text);
+			} catch (error) {
+				throw new TRPCError({
+					code: "INTERNAL_SERVER_ERROR",
+					message: `Invalid JSON response from appsensi-server (${path})`,
+					cause: error,
+				});
+			}
+		}
 	}
 
 	const parsed = schema.safeParse(rawData);
@@ -266,43 +270,4 @@ export async function fetchAppsensiServer<TSchema extends z.ZodType>({
 	}
 
 	return parsed.data;
-}
-
-/**
- * Calls a future `appsensi-server` REST endpoint, falling back to local
- * deterministic data ONLY when the endpoint is unimplemented (404/501) or the
- * backend server is unreachable. Validation, auth, and contract mismatch errors
- * are rethrown so bugs in live endpoints are never silently masked.
- */
-export async function fetchAppsensiServerWithFallback<
-	TSchema extends z.ZodType,
->({
-	fallback,
-	...options
-}: FetchAppsensiServerOptions<TSchema> & {
-	fallback: () => z.output<TSchema>;
-}): Promise<FallbackResult<z.output<TSchema>>> {
-	try {
-		const data = await fetchAppsensiServer(options);
-		return {
-			data,
-			source: "live",
-			syncedAt: new Date().toISOString(),
-		};
-	} catch (error) {
-		if (
-			error instanceof TRPCError &&
-			(error.code === "NOT_FOUND" ||
-				error.code === "NOT_IMPLEMENTED" ||
-				(error.code === "INTERNAL_SERVER_ERROR" &&
-					error.message.startsWith("Cannot reach appsensi-server")))
-		) {
-			return {
-				data: fallback(),
-				source: "fallback",
-				syncedAt: new Date().toISOString(),
-			};
-		}
-		throw error;
-	}
 }

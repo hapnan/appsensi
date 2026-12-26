@@ -15,7 +15,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { useDashboardAuth } from "#/components/auth/dashboard-auth";
+import { QueryErrorCard } from "#/components/dashboard/query-error-card";
 import { StatusBadge } from "#/components/dashboard/status-badge";
 import { useTRPC } from "#/integrations/trpc/react";
 
@@ -33,7 +33,7 @@ export const Route = createFileRoute("/students/")({
 		passkey,
 	}),
 	loader: async ({ context, deps }) => {
-		await context.queryClient.ensureQueryData(
+		await context.queryClient.prefetchQuery(
 			context.trpc.dashboard.students.queryOptions({
 				query: deps.q,
 				filter: deps.filter,
@@ -51,22 +51,17 @@ function StudentsDirectoryPage() {
 	const { q = "", filter, passkey = "all" } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const trpc = useTRPC();
-	const { effectiveRole, isAuthenticated } = useDashboardAuth();
 	const [draft, setDraft] = useState(q);
-
-	const previewRole =
-		isAuthenticated || effectiveRole === "academic" ? undefined : effectiveRole;
 
 	const queryResult = useQuery({
 		...trpc.dashboard.students.queryOptions({
 			query: q || undefined,
 			filter,
 			passkey,
-			previewRole,
 		}),
 		placeholderData: keepPreviousData,
 	});
-	const directory = queryResult.data?.data;
+	const directory = queryResult.data;
 
 	const updateSearch = (next: {
 		q?: string;
@@ -86,6 +81,17 @@ function StudentsDirectoryPage() {
 			replace: true,
 		});
 	};
+
+	if (queryResult.isError) {
+		return (
+			<QueryErrorCard
+				title="Unable to load students directory"
+				error={queryResult.error}
+				redirectPath="/students"
+				onRetry={() => void queryResult.refetch()}
+			/>
+		);
+	}
 
 	if (!directory) {
 		return (
