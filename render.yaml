@@ -9,8 +9,8 @@ projects:
             repo: https://github.com/hapnan/appsensi
             region: singapore
             plan: 0.5c-512mb
-            buildCommand: bun install && bun run build
-            startCommand: bun run start
+            buildCommand: bun install && bun run build:web
+            startCommand: bun run start:web
             maxShutdownDelaySeconds: 120
             domain: hapnanarsad.id
             envVars:
@@ -32,6 +32,30 @@ projects:
               - key: SERVER_URL
                 value: https://hapnanarsad.id
           - type: web
+            runtime: node
+            name: appsensi-dashboard
+            repo: https://github.com/hapnan/appsensi
+            region: singapore
+            plan: 0.5c-512mb
+            buildCommand: bun install && bun run build:dashboard
+            startCommand: bun run start:dashboard
+            maxShutdownDelaySeconds: 120
+            domain: dashboard.hapnanarsad.id
+            envVars:
+              - key: HOST
+                value: 0.0.0.0
+              - key: VITE_APP_TITLE
+                value: Appsensi Ops
+              - key: VITE_WEB_APP_URL
+                value: https://hapnanarsad.id
+              - key: VITE_WEBAUTHN_SERVER_URL
+                value: https://passkey.hapnanarsad.id
+              - key: WEBAUTHN_SERVER_URL
+                fromService:
+                  type: web
+                  name: Appsensi-server
+                  property: hostport
+          - type: web
             runtime: go
             name: Appsensi-server
             repo: https://github.com/hapnan/appsensi-server
@@ -45,7 +69,7 @@ projects:
               - key: ALLOWED_ORIGINS
                 value: https://hapnanarsad.id
               - key: RP_ID
-                value: hapnanarsad.id
+                value: hapnanarsad.id, dashboard.hapnanarsad.id
               - key: DATABASE_URL
                 fromDatabase:
                   name: appsensi-db
